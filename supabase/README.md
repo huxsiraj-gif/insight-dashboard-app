@@ -1,7 +1,12 @@
 # Supabase setup
 
-**Current setup:** the dashboard uses project `rxugnjnsdzilqauypwnf` ("huxsiraj-gif's Project"), in its own
-`insight` schema with its own `insight_app` login. That login has no access to the project's other tables.
+The dashboard can share a Supabase project with other apps: it keeps its tables in its own `insight` schema
+and connects with its own `insight_app` login, which has no access to the project's other tables.
+
+**Setting up a project**
+
+Run `setup.sql` in the project's SQL editor (with your own password), then set `DATABASE_URL` and
+`DB_SCHEMA=insight` in `backend/.env` as described at the top of that file.
 
 **Moving to a new project later**
 
