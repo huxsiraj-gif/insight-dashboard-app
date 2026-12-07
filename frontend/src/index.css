@@ -334,6 +334,7 @@ table.users tr.inactive td { opacity: .55; }
 .structure { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 12px; margin-bottom: 10px; }
 .structure .st { border: 1px solid var(--line); border-radius: 10px; padding: 12px; display: flex; flex-direction: column; gap: 4px; }
 .structure .st.gateway { border-left: 3px solid var(--accent); }
+.structure .st.feeder { border-left: 3px solid color-mix(in srgb, var(--accent) 45%, transparent); }
 .structure .st .l { font-size: 12px; color: var(--muted); }
 .structure .st .v { font-size: 22px; font-weight: 700; }
 .structure .st.dev { border-style: dashed; }

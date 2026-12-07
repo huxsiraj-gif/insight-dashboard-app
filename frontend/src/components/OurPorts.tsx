@@ -77,7 +77,7 @@ export function OurPorts({ id, cfg, ps, setCfg, openPortOps, openSettings }: Pro
         <div className="hero-in">
           <span className="hero-kicker">Maldives Ports Limited · since 1986</span>
           <h2>The gateway to the Maldivian economy</h2>
-          <p>The main port at Malé and two regional ports, Kulhudhuffushi in the north and Hithadhoo in Addu, with Hulhumalé Terminal,
+          <p>The main port at Malé and two regional ports, Kulhudhuffushi in the north and Hithadhoo in Addu, with Hulhumalé Terminal next to MCH,
             two local harbours and Thilafushi Port under development. 100% government owned.</p>
           <div className="hero-stats">
             {totals.length ? totals.map((k) => (

@@ -1,5 +1,9 @@
 // What's new, newest first. Shown in Settings → About.
 export const CHANGELOG: { version: string; date: string; items: string[] }[] = [
+  { version: '2.3.1', date: '2026-12-07', items: [
+    'Hulhumalé Terminal, next to MCH, is shown with its own flow: containers transferred from MCH, which has limited space, to be cleared at the terminal (not transit). The regional ports keep transit cargo relayed from MCH.',
+    'The “Cargo flow” column takes Transfer from MCH, Transit from MCH, Direct call or International; cargo moved on from MCH is not counted twice.',
+  ] },
   { version: '2.3.0', date: '2026-12-07', items: [
     'Analysis follows MPL’s structure: the main port (MCH), the two regional ports (Kulhudhuffushi, Hithadhoo), Hulhumalé Terminal, the local harbours (North Harbour, Jetty Harbour) and Thilafushi, a port under development.',
     'New “Port type” breakdown and an “MPL structure” card on Port operations.',

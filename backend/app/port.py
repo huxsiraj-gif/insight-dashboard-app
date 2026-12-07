@@ -115,8 +115,9 @@ PORT_TYPES: list[tuple[str, re.Pattern]] = [
     ("Port under development", re.compile(r"thilafushi|\btlf\b", re.I)),
 ]
 PORT_TYPE_ORDER = [t for t, _ in PORT_TYPES] + ["Other"]
-# regional ports mostly handle transit cargo relayed from the main port
-TRANSIT = re.compile(r"transit|trans-?ship|feeder|relay|via\s*(?:mch|mal[eé])|from\s*(?:mch|mal[eé])", re.I)
+# cargo already landed at MCH and moved on: transit to the regional ports, or containers transferred
+# to Hulhumalé Terminal to be cleared there
+TRANSIT = re.compile(r"transit|transfer|trans-?ship|feeder|relay|via\s*(?:mch|mal[eé])|from\s*(?:mch|mal[eé])", re.I)
 DIRECT = re.compile(r"direct|international|foreign|overseas", re.I)
 
 
@@ -390,67 +391,89 @@ def _h(v: float) -> str:
     return f"{v:,.1f} h" if v < 72 else f"{v / 24:,.1f} days"
 
 
+FEEDER = ("Terminal", "Regional port")   # mostly cargo moved on from MCH, plus a few direct calls
+MOVED = {"Terminal": "transferred from MCH (limited space there) to be cleared at Hulhumalé", "Regional port": "transit cargo relayed from MCH"}
+
+
 def _structure_summary(f: pd.DataFrame, breakdowns: list[dict]) -> dict | None:
-    """Volumes by MPL structure. The main port (with Hulhumalé Terminal) is the gateway for imports;
-    the regional ports mostly receive transit cargo relayed from it, so their volume is not added to
-    the national total."""
+    """Volumes by MPL structure. Malé Commercial Harbour is the gateway for imports. Containers are
+    transferred from MCH to Hulhumalé Terminal (next to it) and cleared there, and the regional ports
+    mostly receive transit cargo relayed from MCH; both also get a few direct calls. Cargo moved on
+    from MCH is not added again to the national total."""
     b = next((x for x in breakdowns if x["by"] == "port_type"), None)
     if not b or not b["sort"]:
         return None
     m = b["sort"]
-    rows = {x["name"]: x.get(m) or 0 for x in b["rows"]}
-    gateway = rows.get("Main port", 0) + rows.get("Terminal", 0)
-    regional = rows.get("Regional port", 0)
-    out = {"measure": m, "gateway": A.fnum(gateway), "regional": A.fnum(regional),
-           "harbours": A.fnum(rows.get("Local harbour", 0)), "developing": A.fnum(rows.get("Port under development", 0)),
-           "relay_ratio": A.fnum(regional / gateway) if gateway else None, "transit_share": None,
-           "transit_known": False}
-    if "flow" in f and "port_type" in f and m in f:
-        reg = f[f["port_type"] == "Regional port"]
-        if len(reg):
-            tot = float(reg[m].sum()) if m != "calls" or "calls" in reg else float(len(reg))
-            tr = float(reg.loc[reg["flow"].fillna("").str.contains(TRANSIT), m].sum())
-            if tot:
-                out["transit_share"] = A.fnum(tr / tot)
-                out["transit_known"] = True
-                direct = reg[reg["flow"].fillna("").str.contains(DIRECT) & ~reg["flow"].fillna("").str.contains(TRANSIT)]
-                out["direct_calls"] = int(direct["calls"].sum()) if "calls" in direct else int(len(direct))
-                out["direct_by_port"] = {str(k): int(v) for k, v in
-                                         (direct.groupby("port")["calls"].sum() if "port" in direct and "calls" in direct
-                                          else pd.Series(dtype=int)).items() if v}
+    vol = {x["name"]: x.get(m) for x in b["rows"]}
+    known = "flow" in f and "port_type" in f and (m in f or m == "calls")
+
+    def group(kind):
+        g = {"kind": kind, "value": A.fnum(vol.get(kind) or 0), "ports": next((x.get("ports") for x in b["rows"] if x["name"] == kind), []),
+             "transit": None, "direct": None, "direct_calls": None}
+        if known and kind in FEEDER:
+            rows = f[f["port_type"] == kind]
+            flow = rows["flow"].fillna("")
+            meas = rows[m] if m in rows else pd.Series(1.0, index=rows.index)
+            tr = flow.str.contains(TRANSIT)
+            dr = flow.str.contains(DIRECT) & ~tr
+            g["transit"] = A.fnum(float(meas[tr].sum()))
+            g["direct"] = A.fnum(float(meas[dr].sum()))
+            calls = rows["calls"] if "calls" in rows else pd.Series(1.0, index=rows.index)
+            g["direct_calls"] = int(calls[dr].sum())
+            if "port" in rows:
+                g["direct_by_port"] = {str(k): int(v) for k, v in calls[dr].groupby(rows.loc[dr, "port"]).sum().items() if v}
+        return g
+
+    groups = [group(k) for k in PORT_TYPE_ORDER if k in vol]
+    main = vol.get("Main port") or 0
+    feeder = sum(vol.get(k) or 0 for k in FEEDER)
+    out = {"measure": m, "groups": groups, "gateway": A.fnum(main), "feeder": A.fnum(feeder),
+           "relay_ratio": A.fnum(feeder / main) if main else None, "transit_known": bool(known)}
+    if known:
+        fg = [g for g in groups if g["kind"] in FEEDER]
+        tot = sum(g["value"] or 0 for g in fg)
+        out["transit_share"] = A.fnum(sum(g["transit"] or 0 for g in fg) / tot) if tot else None
+        out["direct_calls"] = sum(g["direct_calls"] or 0 for g in fg)
+        out["direct_by_port"] = {k: v for g in fg for k, v in (g.get("direct_by_port") or {}).items()}
     return out
 
 
 def _structure(r: dict, add) -> None:
-    """Main port vs regional ports vs terminal and harbours, the way MPL is organised."""
+    """Main port vs Hulhumalé Terminal and the regional ports, the way MPL is organised."""
     b = next((x for x in r["breakdowns"] if x["by"] == "port_type"), None)
     if not b or not b["rows"]:
         return
     rows = {x["name"]: x for x in b["rows"]}
     unit = {"teu": "TEU", "tonnes": "tonnes", "calls": "vessel calls", "revenue": "revenue"}.get(b["sort"], "")
-    main, reg = rows.get("Main port"), rows.get("Regional port")
+    main, reg, term = rows.get("Main port"), rows.get("Regional port"), rows.get("Terminal")
     if main and main.get("share") is not None:
+        parts = []
+        if term and term.get("share") is not None:
+            parts.append(f"Hulhumalé Terminal {term['share']:.0%}")
+        if reg and reg.get("share") is not None:
+            parts.append(f"the two regional ports {reg['share']:.0%}")
         add("info", f"The main port (Malé Commercial Harbour) handles {main['share']:.0%} of the {unit} handled across MPL"
-            + (f"; the two regional ports {reg['share']:.0%}." if reg and reg.get("share") is not None else "."))
+            + (f"; {' and '.join(parts)}." if parts else "."))
     st = r.get("structure") or {}
-    if reg and st.get("relay_ratio") is not None:
-        if st.get("transit_known"):
-            dc = st.get("direct_calls") or 0
-            add("info", f"{st['transit_share']:.0%} of the regional ports' {unit} is transit cargo relayed from the main "
-                f"port; that cargo is already counted at Malé, so it is not added again to the national total."
-                + (f" The rest arrived on {dc} direct call{'s' if dc != 1 else ''}"
-                   + (" (" + ", ".join(f"{k} {v}" for k, v in st["direct_by_port"].items()) + ")" if st.get("direct_by_port") else "")
-                   + ", which are new cargo for the country." if dc else ""))
-        else:
-            add("info", f"The regional ports mostly receive transit cargo relayed from the main port, with a few direct "
-                f"calls: their {unit} equal {st['relay_ratio']:.0%} of what the main port and Hulhumalé Terminal handle. "
-                f"Add a “Cargo flow” column (Transit from MCH / Direct call) to separate the two; the transit part is "
-                f"cargo already counted at Malé.")
-    others = [n for n in ("Terminal", "Local harbour") if rows.get(n) and rows[n].get("share")]
-    if others:
-        add("info", "Outside the three ports: " + ", ".join(
-            f"{'Hulhumalé Terminal' if n == 'Terminal' else 'the local harbours'} {rows[n]['share']:.0%}" for n in others)
-            + f" of {unit}.")
+    for g in st.get("groups") or []:
+        if g["kind"] not in FEEDER or not g.get("value"):
+            continue
+        who = "Hulhumalé Terminal" if g["kind"] == "Terminal" else "the regional ports"
+        if g.get("transit") is not None:
+            dc = g.get("direct_calls") or 0
+            by = g.get("direct_by_port") or {}
+            add("info", f"{g['transit'] / g['value']:.0%} of the {unit} at {who} was {MOVED[g['kind']]}; it was already "
+                f"handled at Malé, so it is not added again to the national total."
+                + (f" The rest came on {dc} direct call{'s' if dc != 1 else ''}"
+                   + (" (" + ", ".join(f"{k} {v}" for k, v in by.items()) + ")" if len(by) > 1 else "") + "." if dc else ""))
+        elif main and main.get(b["sort"]):
+            what = ("containers transferred from MCH to be cleared there" if g["kind"] == "Terminal"
+                    else "transit cargo relayed from MCH")
+            add("info", f"{who[0].upper() + who[1:]} mostly handle{'s' if g['kind'] == 'Terminal' else ''} {what}, with a few "
+                f"direct calls: {g['value'] / main[b['sort']]:.0%} of the main port's {unit}. Add a “Cargo flow” column "
+                f"({'Transfer from MCH' if g['kind'] == 'Terminal' else 'Transit from MCH'} / Direct call) to separate them.")
+    if rows.get("Local harbour") and rows["Local harbour"].get("share"):
+        add("info", f"The local harbours (not ports) account for {rows['Local harbour']['share']:.0%} of {unit}.")
     if reg and len(reg.get("ports") or []) > 1 and b["sort"]:
         regional = next((x for x in r["breakdowns"] if x["by"] == "port"), None)
         if regional:
@@ -460,10 +483,8 @@ def _structure(r: dict, add) -> None:
                 add("info", f"Between the regional ports, {a['name']} handles {a[b['sort']] / c[b['sort']]:,.1f}× "
                     f"the {unit} of {c['name']}.")
     for key, noun in (("turn_h", "turnaround"), ("wait_h", "waiting time")):
-        if main and reg and main.get(key) and reg.get(key):
-            d = reg[key] - main[key]
-            if abs(d) >= 1:
-                add("info", f"Average {noun} at the regional ports is {_h(reg[key])} vs {_h(main[key])} at the main port.")
+        if main and reg and main.get(key) and reg.get(key) and abs(reg[key] - main[key]) >= 1:
+            add("info", f"Average {noun} at the regional ports is {_h(reg[key])} vs {_h(main[key])} at the main port.")
     if rows.get("Port under development"):
         add("info", "Thilafushi is a port still being developed; its figures are shown separately and are not "
             "compared with the operating ports.")

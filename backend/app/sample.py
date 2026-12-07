@@ -13,7 +13,9 @@ PORTS = {
     "Kulhudhuffushi Port": (["KPL Berth"], 7, 0.3),
     "Hithadhoo Port": (["HPL Berth"], 6, 0.3),
 }
-REGIONAL = {"Kulhudhuffushi Port", "Hithadhoo Port"}
+# cargo moved on from MCH: containers transferred to Hulhumalé Terminal and cleared there, and
+# transit cargo relayed to the regional ports
+MOVED = {"Hulhumalé Terminal": "Transfer from MCH", "Kulhudhuffushi Port": "Transit from MCH", "Hithadhoo Port": "Transit from MCH"}
 TYPES = {  # vessel type -> (TEU per call, tonnes per call, port hours at berth)
     "Container": (420, 5200, 30),
     "General cargo": (25, 1800, 26),
@@ -56,9 +58,9 @@ def sample_port(months: int = 30, seed: int = 11) -> pd.DataFrame:
                 rows.append({
                     "Call ID": f"C{n:05d}", "Vessel name": f"MV Sample {rng.integers(1, 140):03d}",
                     "Vessel type": vtype, "Port": port, "Berth": rng.choice(berths),
-                    # regional ports mostly get transit cargo relayed from Malé, with a few direct calls
-                    "Cargo flow": ("Transit from MCH" if rng.random() < 0.85 else "Direct call")
-                    if port in REGIONAL else "International",
+                    # mostly cargo moved on from MCH, with a few direct calls
+                    "Cargo flow": (MOVED[port] if rng.random() < 0.85 else "Direct call")
+                    if port in MOVED else "International",
                     "ATA": ata.round("min"), "ATB": atb.round("min"), "ATD": atd.round("min"),
                     "TEU discharged": teu_d, "TEU loaded": teu_l, "Cargo tonnes": tonnes,
                     "Crane moves": moves, "Crane hours": crane_h,

@@ -119,10 +119,13 @@ export interface PortResult {
   rows: number; per_call: boolean; insights: Insight[]; notes: string[]
   structure: PortStructure | null
 }
+export interface PortGroup {
+  kind: string; value: number | null; ports: string[]; transit: number | null; direct: number | null
+  direct_calls: number | null; direct_by_port?: Record<string, number>
+}
 export interface PortStructure {
-  measure: string; gateway: number | null; regional: number | null; harbours: number | null; developing: number | null
-  relay_ratio: number | null; transit_share: number | null; transit_known: boolean
-  direct_calls?: number; direct_by_port?: Record<string, number>
+  measure: string; groups: PortGroup[]; gateway: number | null; feeder: number | null; relay_ratio: number | null
+  transit_known: boolean; transit_share?: number | null; direct_calls?: number; direct_by_port?: Record<string, number>
 }
 export interface PortRequest { filters: Config['filters']; period: Period; roles: Record<string, string | string[] | null>; berths: number | null; cleaning: Config['cleaning'] }
 

@@ -30,7 +30,8 @@ def test_structure_breakdown_and_insights():
             rows.append({"Port": name, "Vessel": f"V{i}", "Arrival": f"2026-0{1 + i % 3}-0{1 + i % 8} 06:00",
                          "Departure": f"2026-0{1 + i % 3}-0{2 + i % 8} 18:00", "TEU": teu})
     df = pd.DataFrame(rows)
-    df["Cargo flow"] = ["Transit from MCH" if port.port_type(p) == "Regional port" else "Direct call" for p in df["Port"]]
+    kinds = {"Main port": "International", "Terminal": "Transfer from MCH", "Regional port": "Transit from MCH"}
+    df["Cargo flow"] = [kinds[port.port_type(p)] for p in df["Port"]]
     df.loc[df.index[-1], "Cargo flow"] = "Direct call"   # one direct call at Hithadhoo
     ds = _upload(df, "structure.xlsx", new_table="structure_" + _uniq())
     r = port.analyze(ds["id"], {}, "month", None, None)
@@ -40,8 +41,11 @@ def test_structure_breakdown_and_insights():
     text = " ".join(i["text"] for i in r["insights"])
     assert "main port (Malé Commercial Harbour) handles" in text
     assert "regional ports" in text
-    assert r["structure"]["transit_known"] and r["structure"]["transit_share"] == 140 / 160
+    assert r["structure"]["transit_known"] and r["structure"]["transit_share"] == 540 / 560
     assert r["structure"]["direct_calls"] == 1 and r["structure"]["direct_by_port"] == {"Hithadhoo Port": 1}
-    assert r["structure"]["gateway"] == 3400 and r["structure"]["regional"] == 160
-    assert "transit cargo relayed from the main port" in text
-    assert "1 direct call (Hithadhoo Port 1)" in text
+    assert r["structure"]["gateway"] == 3000 and r["structure"]["feeder"] == 560
+    hmt = next(g for g in r["structure"]["groups"] if g["kind"] == "Terminal")
+    assert hmt["transit"] == 400 and hmt["direct_calls"] == 0
+    assert "100% of the TEU at Hulhumalé Terminal was transferred from MCH (limited space there) to be cleared at Hulhumalé" in text
+    assert "88% of the TEU at the regional ports was transit cargo relayed from MCH" in text
+    assert "The rest came on 1 direct call." in text

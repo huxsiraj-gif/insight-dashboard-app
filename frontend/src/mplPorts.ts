@@ -27,8 +27,8 @@ export const FACILITIES: Facility[] = [
   {
     id: 'hmt', name: 'Hulhumalé Terminal', short: 'HMT', region: 'Greater Malé', kind: 'Terminal', lat: 4.215, lon: 73.545,
     since: '2013', photo: '/ports/hmt.webp', aerial: '/ports/hmt-aerial.webp',
-    role: 'Terminal · perishables hub, relieves MCH congestion',
-    text: 'International and local terminal, fully ISPS-compliant. Keeps cargo flowing and prevents container congestion at MCH, serving Hulhumalé’s urban growth. Main hub for perishable cargo.',
+    role: 'Terminal next to MCH · containers transferred from MCH and cleared here',
+    text: 'A terminal close to Malé Commercial Harbour. Because MCH has limited space, containers are transferred here from MCH to be cleared at the terminal; it also takes a few direct calls. Fully ISPS-compliant; it relieves container congestion at MCH, serves Hulhumalé’s urban growth and is the main hub for perishable cargo.',
     facts: [['Berth length', '180 m'], ['Open storage', '500 TEU'], ['Warehouses', '2 × 100 × 30 ft'], ['Reefer plug points', '5'], ['Operating since', '2013']],
     services: ['International & local loading/unloading', 'Bonded warehouse', 'Logistics', 'Vehicle rental', 'Express & re-shifting'],
     match: /\b(hmt|hulhumal[eé]'?`?)\b/i,

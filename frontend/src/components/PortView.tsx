@@ -118,7 +118,7 @@ export function PortView({ id, cfg, ps, openSettings }: { id: string; cfg: Confi
         </div>
       )}
 
-      {r.structure && <Structure s={r.structure} rows={r.breakdowns.find((x) => x.by === 'port_type')?.rows ?? []} />}
+      {r.structure && <Structure s={r.structure} />}
 
       <div className="card">
         <header><h2>Port insights</h2><span className="muted small">{r.rows.toLocaleString()} records · current filters</span></header>
@@ -178,41 +178,45 @@ export function PortView({ id, cfg, ps, openSettings }: { id: string; cfg: Confi
 
 const UNIT: Record<string, string> = { teu: 'TEU', tonnes: 'tonnes', calls: 'calls', revenue: 'MVR' }
 
-/** MPL's structure: Malé is the gateway; the regional ports mostly get transit cargo relayed from it. */
-function Structure({ s, rows }: { s: PortStructure; rows: { name: string; ports?: string[] }[] }) {
+const ORDER = ['Main port', 'Terminal', 'Regional port', 'Local harbour', 'Port under development', 'Other']
+const GROUP: Record<string, [string, string, string]> = {   // kind -> label, css, default names
+  'Main port': ['Main port · gateway', 'gateway', 'Malé Commercial Harbour'],
+  Terminal: ['Hulhumalé Terminal', 'feeder', 'next to MCH'],
+  'Regional port': ['Regional ports', 'feeder', 'Kulhudhuffushi Port, Hithadhoo Port'],
+  'Local harbour': ['Local harbours (not ports)', 'harbour', 'North Harbour, Jetty Harbour'],
+  'Port under development': ['Under development', 'dev', 'Thilafushi'],
+  Other: ['Not matched', 'other', ''],
+}
+
+/** MPL's structure: MCH is the gateway; Hulhumalé Terminal and the regional ports mostly get transit cargo relayed from it. */
+function Structure({ s }: { s: PortStructure }) {
   const u = UNIT[s.measure] ?? s.measure
-  const names = (kind: string) => rows.find((x) => x.name === kind)?.ports?.join(', ')
-  const transit = s.transit_known && s.regional != null && s.transit_share != null ? s.regional * s.transit_share : null
-  const direct = transit != null && s.regional != null ? s.regional - transit : null
-  const parts: [string, string, number | null, string][] = [
-    ['gateway', 'Gateway: main port + Hulhumalé Terminal', s.gateway, [names('Main port'), names('Terminal')].filter(Boolean).join(', ') || 'Malé Commercial Harbour, Hulhumalé Terminal'],
-    ['regional', 'Regional ports', s.regional, names('Regional port') ?? 'Kulhudhuffushi Port, Hithadhoo Port'],
-  ]
-  if (s.harbours) parts.push(['harbour', 'Local harbours', s.harbours, names('Local harbour') ?? 'North Harbour, Jetty Harbour'])
-  if (s.developing) parts.push(['dev', 'Under development', s.developing, names('Port under development') ?? 'Thilafushi'])
   return (
     <div className="card">
       <header><h2>MPL structure</h2><span className="muted small">{u}</span></header>
       <div className="structure">
-        {parts.map(([k, label, v, sub]) => (
-          <div key={k} className={`st ${k}`}>
-            <div className="l">{label}</div>
-            <div className="v">{fmt(v ?? 0)}</div>
-            <div className="small muted">{sub}</div>
-            {k === 'regional' && (transit != null ? (
-              <div className="st-split">
-                <div className="bar"><span style={{ width: share(s.transit_share ?? 0) }} /></div>
-                <div className="small">Transit from MCH {fmt(transit)} · Direct calls {fmt(direct ?? 0)}
-                  {s.direct_calls ? ` (${s.direct_calls} call${s.direct_calls === 1 ? '' : 's'})` : ''}</div>
-              </div>
-            ) : s.relay_ratio != null && (
-              <div className="small">Equal to {share(s.relay_ratio)} of the gateway. Mostly transit relayed from MCH, with a few direct calls.</div>
-            ))}
-          </div>
-        ))}
+        {[...s.groups].sort((a, b) => ORDER.indexOf(a.kind) - ORDER.indexOf(b.kind)).map((g) => {
+          const [label, cls, dflt] = GROUP[g.kind] ?? [g.kind, 'other', '']
+          const feeder = cls === 'feeder'
+          return (
+            <div key={g.kind} className={`st ${cls}`}>
+              <div className="l">{label}</div>
+              <div className="v">{fmt(g.value ?? 0)}</div>
+              <div className="small muted">{g.kind === 'Terminal' ? 'next to MCH' : g.ports.join(', ') || dflt}</div>
+              {feeder && (g.transit != null && g.value ? (
+                <div className="st-split">
+                  <div className="bar"><span style={{ width: share(g.transit / g.value) }} /></div>
+                  <div className="small">{g.kind === 'Terminal' ? 'Transferred from MCH, cleared here' : 'Transit from MCH'} {fmt(g.transit)} · Direct {fmt(g.direct ?? 0)}
+                    {g.direct_calls ? ` (${g.direct_calls} call${g.direct_calls === 1 ? '' : 's'})` : ''}</div>
+                </div>
+              ) : <div className="small">{g.kind === 'Terminal' ? 'Mostly containers transferred from MCH and cleared here' : 'Mostly transit relayed from MCH'}, with a few direct calls.</div>)}
+            </div>
+          )
+        })}
       </div>
-      <p className="small muted" style={{ margin: 0 }}>Imports arrive through Malé. The regional ports mostly receive the same cargo again, relayed from
-        MCH, plus a few direct calls; {s.transit_known ? 'the transit part is not new cargo for the country.' : 'add a “Cargo flow” column (Transit from MCH / Direct call) to split the two exactly.'}</p>
+      <p className="small muted" style={{ margin: 0 }}>Imports arrive through Malé Commercial Harbour. MCH has limited space, so containers are transferred from
+        MCH to Hulhumalé Terminal to be cleared there; the regional ports mostly get transit cargo relayed from MCH. Both also take a few direct calls.{' '}
+        {s.transit_known ? 'Cargo moved on from MCH is not new cargo for the country.' : 'Add a “Cargo flow” column (Transfer from MCH / Transit from MCH / Direct call) to split them exactly.'}</p>
     </div>
   )
 }
