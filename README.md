@@ -126,7 +126,8 @@ The Blueprint creates the service `insight-dashboard-sg` in Render's Singapore r
 to the Supabase database in Sydney. This repository's own deployment runs at
 https://insight-dashboard-sg.onrender.com.
 
-The free plan sleeps after 15 minutes without visits, so the first visit after that takes
+A GitHub Actions workflow (`.github/workflows/keep-awake.yml`) pings `/api/health` every 10 minutes
+to keep the app awake. Without it, the free plan sleeps after 15 minutes without visits, so the first visit after that takes
 about a minute to wake. Data is not affected: it lives in the database.
 
 ## Features
