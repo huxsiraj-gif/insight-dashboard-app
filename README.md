@@ -163,3 +163,7 @@ backend/app/
 frontend/src/
   App.tsx, api.ts, format.ts, components/
 ```
+
+## License
+
+MIT, see [LICENSE](LICENSE).
