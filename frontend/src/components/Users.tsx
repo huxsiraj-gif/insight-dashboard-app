@@ -50,7 +50,10 @@ export function UsersAdmin({ me, onSignedOut }: { me: User; onSignedOut: () => v
       </div>
       {adding && <AddUser first={first} onClose={() => setAdding(false)} onAdded={(u) => {
         setAdding(false); load(); toast(`Added ${u.name}`)
-        if (first) { toast('Now sign in with your new account', 'info'); setTimeout(onSignedOut, 1200) }
+        if (first) {   // the sign-in screen opens with this username filled in
+          localStorage.setItem('insight:username', u.username)
+          toast(`Now sign in as ${u.username}`, 'info'); setTimeout(onSignedOut, 2500)
+        }
       }} />}
     </>
   )
@@ -114,7 +117,7 @@ function AddUser({ first, onClose, onAdded }: { first: boolean; onClose: () => v
             <span className="small muted">{ROLE_INFO[f.role]}</span>
           </label>
           <label>Temporary password
-            <div className="row"><input value={f.password} onChange={(e) => setF({ ...f, password: e.target.value })} autoComplete="new-password" placeholder="at least 8 characters" />
+            <div className="row"><input value={f.password} onChange={(e) => setF({ ...f, password: e.target.value })} autoComplete="off" data-lpignore="true" placeholder="at least 8 characters" />
               <button type="button" onClick={suggest}>Suggest</button></div>
             <span className="small muted">Give it to them privately; they can change it in Settings → My account.</span>
           </label>
