@@ -35,7 +35,7 @@ export function StatusBanners() {
     window.addEventListener('online', on); window.addEventListener('offline', off)
     window.addEventListener('insight:slow', s); window.addEventListener('insight:fast', f)
     // look for a newer deployed version now and then
-    const check = () => fetch('/api/health').then((r) => r.json()).then((h) => {
+    const check = () => fetch('/version.json', { cache: 'no-store' }).then((r) => r.json()).then((h) => {
       if (h.build && h.build !== __BUILD_ID__ && !import.meta.env.DEV) setNewer(h.version)
     }).catch(() => {})
     const t = setInterval(check, 5 * 60 * 1000)

@@ -34,8 +34,19 @@ const cfgKey = (id: string) => `insight:cfg:${id}`
 
 export default function App() {
   const [auth, setAuth] = useState<AuthStatus | null>(null)
-  const checkAuth = useCallback(() => api.authStatus().then(setAuth)
-    .catch(() => setAuth({ required: false, authenticated: true, configured: true })), [])
+  const [waited, setWaited] = useState(0)   // seconds spent waiting for a sleeping server
+  const [failed, setFailed] = useState(false)
+  const checkAuth = useCallback(async () => {
+    // the server sleeps after a quiet period: keep showing our own start screen until it answers
+    const t0 = Date.now()
+    setFailed(false)
+    while (Date.now() - t0 < 180_000) {
+      try { setAuth(await api.authStatus()); return } catch { /* still starting */ }
+      setWaited(Math.round((Date.now() - t0) / 1000))
+      await new Promise((r) => setTimeout(r, 2500))
+    }
+    setFailed(true)
+  }, [])
   useEffect(() => {
     checkAuth()
     const onLost = () => setAuth((a) => a ? { ...a, authenticated: false } : a)
@@ -43,7 +54,19 @@ export default function App() {
     return () => window.removeEventListener('insight:unauthorized', onLost)
   }, [checkAuth])
 
-  if (!auth) return <div className="login"><div className="splash"><img src="/favicon.svg" alt="" width={48} height={48} /><b>MPL Port Insights</b><span className="spinner" /></div></div>
+  if (!auth) return (
+    <div className="login"><div className="splash">
+      <img src="/favicon.svg" alt="" width={56} height={56} />
+      <b>MPL Port Insights</b>
+      <span className="small muted">Maldives Ports Limited</span>
+      {failed ? <>
+        <span className="small">The port server did not answer. Check your connection.</span>
+        <button className="primary" onClick={checkAuth}>Try again</button>
+      </> : <>
+        <span className="spinner" />
+        {waited > 3 && <span className="small muted">Starting the port server… ({waited}s, usually under a minute)</span>}
+      </>}
+    </div></div>)
   if (!auth.configured) return <div className="login"><div className="login-card"><h1>MPL Port Insights</h1>
     <p className="error">This server is locked: set APP_PASSWORD in its environment settings, then restart it.</p></div></div>
   if (auth.required && !auth.authenticated) return <Login onDone={checkAuth} />
