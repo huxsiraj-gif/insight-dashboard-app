@@ -2,7 +2,8 @@
 # Render asks for the values marked sync: false when you create the service.
 services:
   - type: web
-    name: insight-dashboard
+    name: insight-dashboard-sg
+    region: singapore            # closest to the Supabase database (Sydney)
     runtime: docker
     plan: free
     healthCheckPath: /api/health
@@ -15,5 +16,3 @@ services:
         value: insight
       - key: SECRET_KEY            # signs login cookies
         generateValue: true
-      - key: ANTHROPIC_API_KEY     # optional, for the Ask Claude tab
-        sync: false
