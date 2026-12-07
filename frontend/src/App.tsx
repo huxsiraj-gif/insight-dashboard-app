@@ -11,7 +11,7 @@ import { Icon } from './components/Icon'
 import { HelpView } from './components/Help'
 import { StatusBanners, Toaster } from './components/Feedback'
 import { TABS, TABS_FOR_KEYS, type Tab } from './pages'
-import { ago, resolvedMode, toast, usePrefs, type Prefs } from './prefs'
+import { ACCENTS, ago, resolvedMode, toast, usePrefs, type Prefs } from './prefs'
 
 const ICONS: Record<Tab, string> = {
   'Port operations': 'ship', 'Our ports': 'anchor', 'Traffic & throughput': 'bars', 'Traffic forecast': 'trend', 'Performance targets': 'target',
@@ -200,7 +200,33 @@ function Dashboard({ canLogout, onLogout }: { canLogout: boolean; onLogout: () =
         <div className="brand">
           <img src="/favicon.svg" alt="" width={30} height={30} />
           <div><b>MPL Port Insights</b><span>Maldives Ports Limited</span></div>
+          <button className="ghost quick-mode" aria-label="Switch light or dark" title="Switch light or dark"
+            onClick={() => setPrefs({ mode: resolvedMode(prefs) === 'dark' ? 'light' : 'dark' })}>
+            <Icon name={resolvedMode(prefs) === 'dark' ? 'sun' : 'moon'} /></button>
           <button className="ghost menu" aria-label="Menu" onClick={() => setNavOpen(!navOpen)}><Icon name="menu" /></button>
+        </div>
+        <div className="nav-tools">
+          <div className="account">
+            <span className="avatar"><Icon name="user" size={16} /></span>
+            <div className="who"><b>{canLogout ? 'Signed in' : 'Open access'}</b>
+              <span>{canLogout ? 'Password protected' : 'No password set'}</span></div>
+            {canLogout
+              ? <button className="ghost signout" onClick={() => { if (confirm('Sign out of MPL Port Insights?')) { toast('Signed out', 'info'); onLogout() } }}>
+                  <Icon name="logout" size={16} />Sign out</button>
+              : <span className="small muted" title="Set APP_PASSWORD on the server to require sign-in">—</span>}
+          </div>
+          <div className="appearance-quick">
+            <div className="segmented icons" role="group" aria-label="Mode">
+              {([['system', 'auto', 'Match device'], ['light', 'sun', 'Light'], ['dark', 'moon', 'Dark']] as const).map(([m, ic, label]) => (
+                <button key={m} className={prefs.mode === m ? 'on' : ''} title={label} aria-label={label} onClick={() => setPrefs({ mode: m })}>
+                  <Icon name={ic} size={15} /></button>))}
+            </div>
+            <div className="dots" role="group" aria-label="Colour theme">
+              {ACCENTS.map((a) => (
+                <button key={a.id} title={a.name} aria-label={a.name} className={prefs.accent === a.id ? 'on' : ''}
+                  style={{ background: resolvedMode(prefs) === 'dark' ? a.dark : a.light }} onClick={() => setPrefs({ accent: a.id })} />))}
+            </div>
+          </div>
         </div>
         <div className="nav-items">
           {TABS.filter((t) => t !== 'Settings' && t !== 'Help').map((t) => (
