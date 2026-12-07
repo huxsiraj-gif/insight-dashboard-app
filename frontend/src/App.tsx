@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react'
-import { api, type Analysis, type AuthStatus, type Config, type Dataset, type DatasetDetail, type ImportPreview } from './api'
+import { api, type Analysis, type AuthStatus, type User, type Config, type Dataset, type DatasetDetail, type ImportPreview } from './api'
 import { ImportDialog } from './components/ImportDialog'
 import { AskView, DataView, HistoryView, StatsView } from './components/Panels'
 import { ForecastView, Overview, TargetsView } from './components/Views'
@@ -70,17 +70,19 @@ export default function App() {
     </div></div>)
   if (!auth.configured) return <div className="login"><div className="login-card"><h1>MPL Port Insights</h1>
     <p className="error">This server is locked: set APP_PASSWORD in its environment settings, then restart it.</p></div></div>
-  if (auth.required && !auth.authenticated) return <Login onDone={checkAuth} />
-  return <Dashboard canLogout={auth.required} onLogout={() => api.logout().finally(checkAuth)} />
+  if (auth.required && !auth.authenticated) return <Login accounts={!!auth.accounts} onDone={checkAuth} />
+  return <Dashboard canLogout={auth.required} me={auth.user ?? null} onSignedOut={checkAuth}
+    onLogout={() => api.logout().finally(checkAuth)} />
 }
 
-function Login({ onDone }: { onDone: () => void }) {
+function Login({ accounts, onDone }: { accounts: boolean; onDone: () => void }) {
+  const [user, setUser] = useState(() => localStorage.getItem('insight:username') ?? '')
   const [pw, setPw] = useState('')
   const [err, setErr] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
   const submit = async (e: React.FormEvent) => {
     e.preventDefault(); setBusy(true); setErr(null)
-    try { await api.login(pw); onDone() } catch (x) { setErr((x as Error).message) } finally { setBusy(false) }
+    try { await api.login(user, pw); if (accounts) localStorage.setItem('insight:username', user.trim().toLowerCase()); onDone() } catch (x) { setErr((x as Error).message) } finally { setBusy(false) }
   }
   return (
     <div className="login photo-bg">
@@ -88,16 +90,22 @@ function Login({ onDone }: { onDone: () => void }) {
         <img src="/favicon.svg" alt="" width={44} height={44} />
         <h1>MPL Port Insights</h1>
         <p className="muted small">Maldives Ports Limited · port operations statistics. Sign in to continue.</p>
-        <label className="small" htmlFor="pw">Password</label>
-        <input id="pw" type="password" autoFocus autoComplete="current-password" value={pw} onChange={(e) => setPw(e.target.value)} />
+        {accounts && <>
+          <label className="small" htmlFor="user">Username</label>
+          <input id="user" autoFocus={!user} autoComplete="username" autoCapitalize="none" value={user} onChange={(e) => setUser(e.target.value)} />
+        </>}
+        <label className="small" htmlFor="pw">{accounts ? 'Password' : 'Shared password'}</label>
+        <input id="pw" type="password" autoFocus={!accounts || !!user} autoComplete="current-password" value={pw} onChange={(e) => setPw(e.target.value)} />
+        {!accounts && <p className="small muted" style={{ margin: 0 }}>No user accounts yet. An administrator signs in with the shared
+          password, then adds people in Settings → Users.</p>}
         {err && <div className="error">{err}</div>}
-        <button className="primary" type="submit" disabled={busy || !pw}>{busy ? 'Signing in…' : 'Sign in'}</button>
+        <button className="primary" type="submit" disabled={busy || !pw || (accounts && !user.trim())}>{busy ? 'Signing in…' : 'Sign in'}</button>
       </form>
     </div>
   )
 }
 
-function Dashboard({ canLogout, onLogout }: { canLogout: boolean; onLogout: () => void }) {
+function Dashboard({ canLogout, onLogout, me, onSignedOut }: { canLogout: boolean; onLogout: () => void; me: User | null; onSignedOut: () => void }) {
   const [prefs, setPrefs] = usePrefs()
   const [datasets, setDatasets] = useState<Dataset[] | null>(null)
   const [id, setId] = useState<string | null>(() => localStorage.getItem('insight:ds'))
@@ -208,11 +216,12 @@ function Dashboard({ canLogout, onLogout }: { canLogout: boolean; onLogout: () =
         <div className="nav-tools">
           <div className="account">
             <span className="avatar"><Icon name="user" size={16} /></span>
-            <div className="who"><b>{canLogout ? 'Signed in' : 'Open access'}</b>
-              <span>{canLogout ? 'Password protected' : 'No password set'}</span></div>
+            <button className="who" title="My account" onClick={() => { sessionStorage.setItem('insight:settings', 'My account'); window.dispatchEvent(new CustomEvent('insight:settings', { detail: 'My account' })); go('Settings') }}>
+              <b>{me && canLogout ? me.name : 'Open access'}</b>
+              <span>{me && canLogout ? (me.shared ? 'Shared password' : me.role_label) : 'No password set'}</span></button>
             {canLogout
-              ? <button className="ghost signout" onClick={() => { if (confirm('Sign out of MPL Port Insights?')) { toast('Signed out', 'info'); onLogout() } }}>
-                  <Icon name="logout" size={16} />Sign out</button>
+              ? <button className="ghost signout" title="Sign out" aria-label="Sign out" onClick={() => { if (confirm('Sign out of MPL Port Insights?')) { toast('Signed out', 'info'); onLogout() } }}>
+                  <Icon name="logout" size={16} /></button>
               : <span className="small muted" title="Set APP_PASSWORD on the server to require sign-in">—</span>}
           </div>
           <div className="appearance-quick">
@@ -268,7 +277,7 @@ function Dashboard({ canLogout, onLogout }: { canLogout: boolean; onLogout: () =
         {tab === 'Settings' ? (
           <SettingsView datasets={datasets ?? []} id={id} setId={setId} detail={detail} cfg={cfg} setCfg={setCfg} ps={ps} setPs={setPs}
             db={db} onFiles={upload} onSample={() => { setBusy(true); api.sample().then(onCreated).catch((e: Error) => toast(e.message, 'bad')).finally(() => setBusy(false)) }}
-            onDelete={remove} busy={busy} prefs={prefs} setPrefs={setPrefs} canLogout={canLogout} onLogout={onLogout} />
+            onDelete={remove} busy={busy} prefs={prefs} setPrefs={setPrefs} canLogout={canLogout} onLogout={onLogout} me={me} onSignedOut={onSignedOut} />
         ) : tab === 'Help' ? <HelpView />
         : tab === 'Our ports' ? <OurPorts id={id} cfg={cfg} ps={ps} setCfg={setCfg} openPortOps={() => go('Port operations')} openSettings={() => go('Settings')} />
         : loading || (id && (!cfg || !detail || !ps)) ? <Skeleton /> : !id ? (

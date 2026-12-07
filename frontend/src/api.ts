@@ -126,14 +126,26 @@ export interface About {
   password_protection: boolean; ask_claude: boolean
 }
 
-export interface AuthStatus { required: boolean; authenticated: boolean; configured: boolean }
+export type Role = 'admin' | 'editor' | 'viewer'
+export interface User {
+  id: string; username: string; name: string; role: Role; role_label: string; active: boolean
+  created: number | null; last_login: number | null; shared: boolean
+}
+export interface AuthStatus { required: boolean; authenticated: boolean; configured: boolean; accounts?: boolean; user?: User | null }
+const json = (method: string, body: unknown) => ({ method, headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) })
 
 export const api = {
   port: (id: string, body: PortRequest) => post<PortResult>(`/api/datasets/${id}/port`, body),
   health: () => req<Health>('/api/health'),
   about: () => req<About>('/api/about'),
   authStatus: () => req<AuthStatus>('/api/auth/status'),
-  login: (password: string) => post<{ ok: boolean }>('/api/auth/login', { password }),
+  login: (username: string, password: string) => post<{ ok: boolean; user: User }>('/api/auth/login', { username, password }),
+  changePassword: (current: string, next: string) => post<{ ok: boolean }>('/api/auth/password', { current, new: next }),
+  users: () => req<User[]>('/api/users'),
+  addUser: (u: { username: string; name: string; role: Role; password: string }) => post<User>('/api/users', u),
+  updateUser: (id: string, changes: Partial<{ name: string; role: Role; active: boolean; password: string }>) =>
+    req<User>(`/api/users/${id}`, json('PATCH', changes)),
+  deleteUser: (id: string) => req<{ ok: boolean }>(`/api/users/${id}`, { method: 'DELETE' }),
   logout: () => post<{ ok: boolean }>('/api/auth/logout', {}),
   list: () => req<Dataset[]>('/api/datasets'),
   get: (id: string) => req<DatasetDetail>(`/api/datasets/${id}`),

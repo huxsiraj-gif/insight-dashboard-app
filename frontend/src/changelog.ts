@@ -1,5 +1,11 @@
 // What's new, newest first. Shown in Settings → About.
 export const CHANGELOG: { version: string; date: string; items: string[] }[] = [
+  { version: '2.2.0', date: '2026-12-07', items: [
+    'User accounts: each person signs in with their own username and password.',
+    'Roles: Administrator, Editor and Viewer. Administrators add users, change roles, reset passwords and disable accounts in Settings → Users.',
+    'Settings → My account shows your access and lets you change your password.',
+    'Sign out, light/dark mode and colour theme in the top-left corner.',
+  ] },
   { version: '2.1.0', date: '2026-12-07', items: [
     'New “Our ports” page: MPL’s ports and terminals on a clickable map, with photos, facts and services from port.mv.',
     'Each port shows your own figures (calls, TEU, tonnes, share) and opens Port operations filtered to it.',

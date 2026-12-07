@@ -36,7 +36,8 @@ def test_login_flow(monkeypatch):
     assert c.post("/api/auth/login", json={"password": "wrong"}).status_code == 401
     r = c.post("/api/auth/login", json={"password": "s3cret-pass"})
     assert r.status_code == 200 and auth.COOKIE in r.cookies
-    assert c.get("/api/auth/status").json() == {"required": True, "authenticated": True, "configured": True}
+    st = c.get("/api/auth/status").json()
+    assert st["authenticated"] and st["user"]["role"] == "admin" and st["user"]["shared"]
     assert c.get("/api/datasets").status_code == 200
     c.post("/api/auth/logout")
     c.cookies.clear()
@@ -47,7 +48,8 @@ def test_forged_and_old_cookies_rejected(monkeypatch):
     c = _client(monkeypatch)
     c.cookies.set(auth.COOKIE, "9999999999.deadbeef")
     assert c.get("/api/datasets").status_code == 401
-    assert not auth.valid("1.abc")
+    c.cookies.set(auth.COOKIE, "shared.9999999999.1.deadbeef")
+    assert c.get("/api/datasets").status_code == 401
 
 
 def test_rate_limit(monkeypatch):

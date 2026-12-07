@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
-import { api, type About, type Config, type Dataset, type DatasetDetail } from '../api'
+import { api, type About, type Config, type Dataset, type DatasetDetail, type User } from '../api'
+import { MyAccount, UsersAdmin } from './Users'
 import { CHANGELOG } from '../changelog'
 import { TABS } from '../pages'
 import { ACCENTS, ago, type Prefs } from '../prefs'
@@ -13,9 +14,10 @@ interface Props {
   db: { dialect: string; database: string; host: string | null } | null
   onFiles: (f: FileList | null) => void; onSample: () => void; onDelete: () => void; busy: boolean
   prefs: Prefs; setPrefs: (p: Partial<Prefs>) => void; canLogout: boolean; onLogout: () => void
+  me: User | null; onSignedOut: () => void
 }
 
-const SECTIONS = ['Port data', 'Column roles', 'Analysis', 'Appearance', 'Preferences', 'About'] as const
+const SECTIONS = ['Port data', 'Column roles', 'Analysis', 'Appearance', 'Preferences', 'My account', 'Users', 'About'] as const
 type Section = typeof SECTIONS[number]
 
 export function UploadDrop({ onFiles, busy }: { onFiles: (f: FileList | null) => void; busy: boolean }) {
@@ -40,11 +42,20 @@ export function SettingsView(p: Props) {
   const [sec, setSec] = useState<Section>(() => (sessionStorage.getItem('insight:settings') as Section) ?? 'Port data')
   useEffect(() => { sessionStorage.setItem('insight:settings', sec) }, [sec])
   const dbLabel = p.db ? (p.db.dialect === 'postgresql' ? `PostgreSQL${p.db.host?.includes('supabase') ? ' (Supabase)' : ''}` : 'a local SQLite file') : '…'
+  const isAdmin = p.me?.role === 'admin'
+  const canEdit = p.me?.role !== 'viewer'
+  const shown = SECTIONS.filter((x) => (x === 'Users' ? isAdmin && p.canLogout : x === 'My account' ? p.canLogout && !!p.me : true))
+  useEffect(() => { if (!shown.includes(sec)) setSec('Port data') }, [shown, sec])
+  useEffect(() => {   // "My account" link in the corner while Settings is already open
+    const on = (e: Event) => setSec((e as CustomEvent).detail as Section)
+    window.addEventListener('insight:settings', on)
+    return () => window.removeEventListener('insight:settings', on)
+  }, [])
   const needTable = <div className="card"><p className="muted" style={{ margin: 0 }}>Choose or upload a port data table first (Settings → Port data).</p></div>
   return (
     <div className="settings">
       <div className="segmented" role="tablist">
-        {SECTIONS.map((x) => <button key={x} role="tab" aria-selected={x === sec} className={x === sec ? 'on' : ''} onClick={() => setSec(x)}>{x}</button>)}
+        {shown.map((x) => <button key={x} role="tab" aria-selected={x === sec} className={x === sec ? 'on' : ''} onClick={() => setSec(x)}>{x}</button>)}
       </div>
 
       {sec === 'Port data' && (
@@ -57,12 +68,15 @@ export function SettingsView(p: Props) {
                 {p.datasets.map((d) => <option key={d.id} value={d.id}>{d.name} ({d.rows.toLocaleString()} records)</option>)}
               </select>
             </label>
-            {p.id && <button className="ghost danger" onClick={p.onDelete}>Delete this table</button>}
+            {p.id && canEdit && <button className="ghost danger" onClick={p.onDelete}>Delete this table</button>}
           </div>
           {p.detail && <p className="small muted" style={{ margin: 0 }}>Database table <code>{p.detail.table_name}</code> ·{' '}
             {p.detail.rows.toLocaleString()} records · {p.detail.columns} columns · updated {ago(p.detail.updated)}</p>}
-          <UploadDrop onFiles={p.onFiles} busy={p.busy} />
-          <button className="ghost" style={{ alignSelf: 'flex-start' }} onClick={p.onSample} disabled={p.busy}>Add sample port data (made-up figures)</button>
+          {canEdit ? <>
+            <UploadDrop onFiles={p.onFiles} busy={p.busy} />
+            <button className="ghost" style={{ alignSelf: 'flex-start' }} onClick={p.onSample} disabled={p.busy}>Add sample port data (made-up figures)</button>
+          </> : <div className="note">You have <b>Viewer</b> access: you can look at every page and export reports. Uploading,
+            importing and deleting port data need Editor access; ask an administrator.</div>}
         </div>
       )}
 
@@ -125,11 +139,12 @@ export function SettingsView(p: Props) {
               if (!confirm('Reset saved settings on this device (KPI choices, filters, column roles, appearance)? Your data is not affected.')) return
               Object.keys(localStorage).filter((k) => k.startsWith('insight:')).forEach((k) => localStorage.removeItem(k)); location.reload()
             }}>Reset settings on this device</button>
-            {p.canLogout && <button onClick={p.onLogout}>Sign out</button>}
           </div>
         </div>
       )}
 
+      {sec === 'My account' && p.me && <MyAccount me={p.me} onLogout={p.onLogout} />}
+      {sec === 'Users' && p.me && isAdmin && <UsersAdmin me={p.me} onSignedOut={p.onSignedOut} />}
       {sec === 'About' && <AboutCard />}
     </div>
   )

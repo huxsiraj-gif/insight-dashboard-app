@@ -95,8 +95,14 @@ async def require_login(request: Request, call_next):
     if path.startswith("/api/") and path not in OPEN_PATHS and request.method != "OPTIONS":
         if auth.must_be_configured():
             return JSONResponse({"detail": "This server has no APP_PASSWORD set, so it stays locked."}, 503)
-        if not auth.authenticated(request):
+        user = auth.current_user(request)
+        if user is None:
             return JSONResponse({"detail": "Login required"}, 401)
+        need = auth.needed_role(path, request.method)
+        if not auth.allowed(user, need):
+            return JSONResponse({"detail": f"Your role ({auth.ROLE_LABELS[user['role']]}) can't do this. "
+                                           f"It needs {auth.ROLE_LABELS[need]} access; ask an administrator."}, 403)
+        request.state.user = user
     return await call_next(request)
 
 
@@ -154,7 +160,7 @@ def _describe(meta: dict) -> dict:
             "preview": records(conv, 20), "duplicates": int(df.duplicated().sum())}
 
 
-APP_VERSION = "2.1.0"
+APP_VERSION = "2.2.0"
 STARTED = time.time()
 
 
@@ -180,18 +186,109 @@ def about():
             "started": STARTED, "python": sys.version.split()[0],
             "database": {"dialect": e.dialect.name, "host": e.url.host, "schema": storage._schema()},
             "tables": len(storage.list_datasets()), "password_protection": auth.required(),
+            "user_accounts": len(storage.all_users()),
             "ask_claude": bool(os.environ.get("ANTHROPIC_API_KEY"))}
 
 
 @app.get("/api/auth/status")
 def auth_status(request: Request):
-    return {"required": auth.required(), "authenticated": auth.authenticated(request),
-            "configured": not auth.must_be_configured()}
+    user = auth.current_user(request)
+    return {"required": auth.required(), "authenticated": user is not None,
+            "configured": not auth.must_be_configured(), "accounts": auth.has_users(),
+            "user": auth.public(user) if user else None}
 
 
 @app.post("/api/auth/login")
 def auth_login(request: Request, response: Response, body: dict):
-    auth.login(request, response, str(body.get("password", "")))
+    user = auth.login(request, response, str(body.get("username", "")), str(body.get("password", "")))
+    return {"ok": True, "user": user}
+
+
+@app.post("/api/auth/password")
+def change_own_password(request: Request, response: Response, body: dict):
+    me = request.state.user
+    if me.get("shared"):
+        raise HTTPException(400, "The shared password is set on the server (APP_PASSWORD), not here.")
+    if not auth.check_password(str(body.get("current", "")), me["password"]):
+        raise HTTPException(400, "Your current password is wrong.")
+    new = str(body.get("new", ""))
+    auth.validate_password(new)
+    storage.update_user(me["id"], password=auth.hash_password(new), session_version=me["session_version"] + 1)
+    auth.reissue(request, response, me["id"])   # stay signed in here, signed out elsewhere
+    return {"ok": True}
+
+
+# users (administrators only) ---------------------------------------------------
+def _active_admins(excluding: str | None = None) -> int:
+    return sum(1 for u in storage.all_users() if u["role"] == "admin" and u["active"] and u["id"] != excluding)
+
+
+@app.get("/api/users")
+def list_users():
+    return [auth.public(u) for u in storage.all_users()]
+
+
+@app.post("/api/users")
+def create_user(request: Request, body: dict):
+    username = auth.clean_username(str(body.get("username", "")))
+    name = str(body.get("name", "")).strip() or username
+    role = str(body.get("role", "viewer"))
+    if role not in auth.ROLES:
+        raise HTTPException(400, "Role must be admin, editor or viewer.")
+    if not storage.all_users() and role != "admin":
+        raise HTTPException(400, "The first account must be an administrator.")
+    if any(u["username"] == username for u in storage.all_users()):
+        raise HTTPException(409, f"The username {username} is taken.")
+    pw = str(body.get("password", ""))
+    auth.validate_password(pw)
+    u = storage.add_user(username, name, role, auth.hash_password(pw))
+    auth.forget_users()
+    return auth.public(u)
+
+
+@app.patch("/api/users/{user_id}")
+def update_user(request: Request, user_id: str, body: dict):
+    me = request.state.user
+    u = next((x for x in storage.all_users() if x["id"] == user_id), None)
+    if not u:
+        raise HTTPException(404, "No such user")
+    changes: dict = {}
+    if "name" in body:
+        changes["name"] = str(body["name"]).strip() or u["username"]
+    if "role" in body:
+        if body["role"] not in auth.ROLES:
+            raise HTTPException(400, "Role must be admin, editor or viewer.")
+        changes["role"] = body["role"]
+    if "active" in body:
+        changes["active"] = 1 if body["active"] else 0
+    if body.get("password"):
+        auth.validate_password(str(body["password"]))
+        changes["password"] = auth.hash_password(str(body["password"]))
+    losing_admin = u["role"] == "admin" and u["active"] and (changes.get("role", "admin") != "admin" or changes.get("active", 1) == 0)
+    if losing_admin and user_id == me["id"]:
+        raise HTTPException(400, "You can't remove your own administrator access or disable yourself.")
+    if losing_admin and _active_admins(excluding=user_id) == 0:
+        raise HTTPException(400, "At least one active administrator must remain.")
+    if "password" in changes or changes.get("active") == 0:
+        changes["session_version"] = u["session_version"] + 1   # signs them out everywhere
+    if changes:
+        storage.update_user(user_id, **changes)
+        auth.forget_users()
+    return auth.public({**u, **changes})
+
+
+@app.delete("/api/users/{user_id}")
+def delete_user(request: Request, user_id: str):
+    me = request.state.user
+    u = next((x for x in storage.all_users() if x["id"] == user_id), None)
+    if not u:
+        raise HTTPException(404, "No such user")
+    if user_id == me["id"]:
+        raise HTTPException(400, "You can't delete your own account.")
+    if u["role"] == "admin" and u["active"] and _active_admins(excluding=user_id) == 0:
+        raise HTTPException(400, "At least one active administrator must remain.")
+    storage.delete_user(user_id)
+    auth.forget_users()
     return {"ok": True}
 
 

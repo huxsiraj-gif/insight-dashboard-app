@@ -100,6 +100,19 @@ items = Table(
     Column("created", Float, nullable=False),
 )
 
+users = Table(
+    f"{META_PREFIX}users", META,
+    Column("id", String(32), primary_key=True),
+    Column("username", String(64), nullable=False, unique=True),
+    Column("name", Text, nullable=False),
+    Column("role", String(16), nullable=False),          # admin | editor | viewer
+    Column("password", Text, nullable=False),            # pbkdf2_sha256$iterations$salt$hash
+    Column("active", Integer, nullable=False, default=1),
+    Column("session_version", Integer, nullable=False, default=1),  # bump to sign the user out everywhere
+    Column("created", Float, nullable=False),
+    Column("last_login", Float),
+)
+
 SQL_TYPE = {"number": Float, "date": DateTime, "category": Text, "text": Text}
 
 
@@ -221,3 +234,27 @@ def list_items(ds_id: str, kind: str) -> list[dict]:
 def delete_item(item_id: str) -> None:
     with engine().begin() as c:
         c.execute(items.delete().where(items.c.id == item_id))
+
+
+# ----------------------------------------------------------------- users
+def all_users() -> list[dict]:
+    with engine().connect() as c:
+        return [dict(r._mapping) for r in c.execute(select(users).order_by(users.c.created)).fetchall()]
+
+
+def add_user(username: str, name: str, role: str, password_hash: str) -> dict:
+    u = {"id": uuid.uuid4().hex[:16], "username": username, "name": name, "role": role, "password": password_hash,
+         "active": 1, "session_version": 1, "created": time.time(), "last_login": None}
+    with engine().begin() as c:
+        c.execute(users.insert().values(**u))
+    return u
+
+
+def update_user(user_id: str, **fields) -> None:
+    with engine().begin() as c:
+        c.execute(users.update().where(users.c.id == user_id).values(**fields))
+
+
+def delete_user(user_id: str) -> None:
+    with engine().begin() as c:
+        c.execute(users.delete().where(users.c.id == user_id))
