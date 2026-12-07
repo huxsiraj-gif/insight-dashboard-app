@@ -1,0 +1,129 @@
+export type ColType = 'date' | 'number' | 'category' | 'text'
+export type Agg = 'sum' | 'mean' | 'count' | 'min' | 'max' | 'median'
+export type Period = 'day' | 'week' | 'month' | 'quarter' | 'year'
+
+export interface Dataset {
+  id: string; table_name: string; name: string; source: string; sheet: string; key_columns: string[]
+  rows: number; columns: number; types: Record<string, ColType>; created: number; updated: number
+}
+export interface SyncReport {
+  table: string; new_table: boolean; rows_in_file: number; inserted: number; updated: number; unchanged: number
+  deleted: number; duplicate_keys_in_file: number; values_not_converted: number; added_columns: string[]
+  columns_not_in_file: string[]; key_columns: string[]; row_count?: number; error?: string; sheet?: string
+  columns: { name: string; column: string; type: ColType; new: boolean }[]
+}
+export interface SheetChoice {
+  index: number; target: { mode: 'new' | 'existing'; table: string }; key_columns: string[]; remove_missing: boolean; skip?: boolean
+}
+export interface ImportSheet extends SheetChoice {
+  sheet: string; rows: number; headers: { name: string; column: string }[]; sample: Row[]; plan: SyncReport
+}
+export interface ImportPreview { import_id: string; filename: string; sheets: ImportSheet[] }
+export interface ColumnInfo { name: string; type: ColType; missing: number; values?: string[]; min?: string; max?: string }
+export interface DatasetDetail extends Dataset {
+  columns_info: ColumnInfo[]
+  suggested: { date_col: string | null; measure: string | null; segment_col: string | null
+    cost_col: string | null; driver_col: string | null; target_col: string | null }
+  preview: Row[]; duplicates: number
+}
+export type Row = Record<string, string | number | boolean | null>
+
+export interface Config {
+  date_col: string | null; measure: string; agg: Agg; period: Period; horizon: number
+  model: 'auto' | 'holt_winters' | 'holt' | 'linear'
+  segment_col: string | null; filters: Record<string, string[]>; exclude_outliers: boolean
+  target: { mode: 'none' | 'yoy' | 'flat' | 'column'; growth: number; value: number; column: string | null }
+  cleaning: { types: Record<string, ColType>; drop_duplicates: boolean; missing: 'keep' | 'zero' | 'prev' | 'drop' }
+}
+
+export interface TrendPoint {
+  period: string; start: string; actual?: number | null; fitted?: number | null; forecast?: number | null
+  lower?: number | null; upper?: number | null; target?: number | null; anomaly?: boolean
+}
+export interface Insight { kind: 'good' | 'bad' | 'warn' | 'info'; text: string }
+export interface Alert { id: string; name: string; metric: string; op: '<' | '>'; threshold: number; value: number | null; fired: boolean }
+export interface Stat { column: string; count: number; missing: number; mean: number | null; std: number | null
+  min: number | null; q1: number | null; median: number | null; q3: number | null; max: number | null
+  sum: number | null; skew: number | null; outliers: number }
+export interface Analysis {
+  config: Config; types: Record<string, ColType>
+  cleaning: { rows_in: number; rows_out: number; duplicates_removed: number; missing_filled: number; rows_dropped: number; outliers_excluded: number }
+  kpis: { rows: number; total: number | null; mean: number | null; median: number | null; last?: number; last_label?: string
+    prev?: number | null; change?: number | null; yoy?: number | null; spark?: (number | null)[]; periods?: number
+    first_label?: string; forecast_total?: number | null; attainment?: number | null }
+  trend: TrendPoint[]
+  forecast: null | { model: string; model_name: string; scores: Record<string, number | null>; accuracy: number | null
+    holdout: number; total: number | null; next: number | null; next_change: number | null; anomaly_labels: string[]
+    table: { period: string; forecast: number | null; lower: number | null; upper: number | null }[] }
+  breakdown: null | { column: string; count: number; trend: Row[]; trend_keys: string[]
+    rows: { name: string; value: number | null; share: number | null; cumulative: number | null; growth: number | null }[] }
+  targets: null | { periods_hit: number; periods_with_target: number
+    ytd: { year: number; actual: number; target: number; attainment: number | null }
+    outlook: { forecast: number; target: number; gap: number; attainment: number | null }
+    rows: { period: string; actual?: number | null; forecast?: number | null; target: number | null
+      variance: number | null; attainment: number | null; future: boolean }[] }
+  stats: Stat[]
+  histograms: Record<string, { x0: number; x1: number; count: number }[]>
+  correlations: { columns: string[]; matrix: (number | null)[][] }
+  insights: Insight[]; alerts: Alert[]; dropped_partial: string | null
+}
+
+export interface Scenario { name: string; volume_change: number; driver_change: number; cost_change: number; extra_spend: number }
+export interface WhatIf {
+  periods: string[]; history: { period: string; value: number | null }[]
+  baseline: (number | null)[]; baseline_total: number; baseline_profit: number | null
+  targets: (number | null)[]; target_total: number | null
+  elasticity: { value: number; used: number; method: string; n: number; se?: number; driver: string | null }
+  cost_ratio: number | null
+  scenarios: { name: string; factor: number; values: (number | null)[]; total: number; change: number | null
+    profit: number | null; vs_target: number | null; attainment: number | null }[]
+  goal_seek: null | { target_total: number; baseline_total: number; volume_needed: number; driver_change_needed?: number }
+}
+export interface SavedItem<T = unknown> { id: string; name: string; payload: T; created: number }
+
+async function req<T>(path: string, init?: RequestInit): Promise<T> {
+  const r = await fetch(path, init)
+  if (!r.ok) {
+    let msg = r.statusText
+    try { const j = await r.json(); msg = typeof j.detail === 'string' ? j.detail : JSON.stringify(j.detail) } catch { /* not JSON */ }
+    throw new Error(msg || `Request failed (${r.status})`)
+  }
+  return r.json() as Promise<T>
+}
+const post = <T,>(path: string, body: unknown) =>
+  req<T>(path, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) })
+
+export const api = {
+  list: () => req<Dataset[]>('/api/datasets'),
+  get: (id: string) => req<DatasetDetail>(`/api/datasets/${id}`),
+  database: () => req<{ dialect: string; database: string; host: string | null }>('/api/database'),
+  importPreview: (file: File) => { const f = new FormData(); f.append('file', file); return req<ImportPreview>('/api/imports/preview', { method: 'POST', body: f }) },
+  importPlan: (imp: string, c: SheetChoice) => post<SyncReport>(`/api/imports/${imp}/plan`, c),
+  importCommit: (imp: string, sheets: SheetChoice[]) => post<SyncReport[]>(`/api/imports/${imp}/commit`, { sheets }),
+  uploads: (id: string) => req<{ id: string; file: string; sheet: string; created: number; report: SyncReport }[]>(`/api/datasets/${id}/uploads`),
+  sample: () => post<Dataset>('/api/datasets/sample', {}),
+  combine: (b: { left: string; right: string; mode: 'append' | 'join'; key?: string; how?: string }) => post<Dataset>('/api/datasets/combine', b),
+  remove: (id: string) => req(`/api/datasets/${id}`, { method: 'DELETE' }),
+  analyze: (id: string, c: Config) => post<Analysis>(`/api/datasets/${id}/analyze`, c),
+  whatif: (id: string, b: { config: Config; driver_col: string | null; cost_col: string | null; elasticity: number | null; scenarios: Scenario[] }) =>
+    post<WhatIf>(`/api/datasets/${id}/whatif`, b),
+  scatter: (id: string, c: Config, x: string, y: string, color?: string | null) =>
+    post<{ points: Row[]; r: number | null; slope: number | null; intercept: number | null }>(
+      `/api/datasets/${id}/scatter?${new URLSearchParams({ x, y, ...(color ? { color } : {}) })}`, c),
+  rows: (id: string, c: Config, q: { offset: number; limit: number; sort?: string; desc?: boolean; search?: string }) =>
+    post<{ total: number; rows: Row[] }>(`/api/datasets/${id}/rows?${new URLSearchParams(
+      Object.entries(q).filter(([, v]) => v !== undefined && v !== '').map(([k, v]) => [k, String(v)]))}`, c),
+  ask: (id: string, question: string, config: Config, history: { role: string; content: string }[]) =>
+    post<{ answer: string; trace: { tool: string; input: unknown; error: boolean }[] }>(`/api/datasets/${id}/ask`, { question, config, history }),
+  items: <T,>(id: string, kind: string) => req<SavedItem<T>[]>(`/api/datasets/${id}/items/${kind}`),
+  addItem: <T,>(id: string, kind: string, name: string, payload: T) => post<SavedItem<T>>(`/api/datasets/${id}/items/${kind}`, { name, payload }),
+  addAlert: (id: string, r: { name: string; metric: string; op: string; threshold: number }) => post(`/api/datasets/${id}/alerts`, r),
+  deleteItem: (itemId: string) => req(`/api/items/${itemId}`, { method: 'DELETE' }),
+  async download(id: string, kind: 'xlsx' | 'csv', c: Config) {
+    const r = await fetch(`/api/datasets/${id}/export.${kind}`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(c) })
+    if (!r.ok) throw new Error('Export failed')
+    const url = URL.createObjectURL(await r.blob())
+    const a = Object.assign(document.createElement('a'), { href: url, download: kind === 'xlsx' ? 'insight-report.xlsx' : 'cleaned-data.csv' })
+    a.click(); URL.revokeObjectURL(url)
+  },
+}

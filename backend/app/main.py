@@ -1,0 +1,272 @@
+"""FastAPI application: REST API, plus the built frontend when it exists."""
+from __future__ import annotations
+
+import io
+import os
+from pathlib import Path
+
+import anthropic
+import pandas as pd
+from fastapi import FastAPI, File, Form, HTTPException, Query, UploadFile
+from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import FileResponse, Response
+from fastapi.staticfiles import StaticFiles
+
+from . import ask as ask_mod
+from . import importer, service, storage
+from .parsing import convert, records, suggest
+from .report import xlsx_report
+from .sample import sample_sales
+from .schemas import (AlertRule, AnalysisConfig, AskRequest, CombineRequest, CommitRequest, SavedItem,
+                      SheetChoice, WhatIfRequest)
+
+MAX_UPLOAD = int(os.environ.get("MAX_UPLOAD_MB", "50")) * 1024 * 1024
+
+app = FastAPI(title="Insight Dashboard API", version="1.0.0")
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=os.environ.get("CORS_ORIGINS", "http://localhost:5173").split(","),
+    allow_methods=["*"], allow_headers=["*"],
+)
+
+
+def _meta_or_404(ds_id: str) -> dict:
+    meta = storage.get_meta(ds_id)
+    if not meta:
+        raise HTTPException(404, "Dataset not found")
+    return meta
+
+
+def _run(fn, *args):
+    try:
+        return fn(*args)
+    except LookupError as e:
+        raise HTTPException(404, str(e)) from e
+    except service.BadRequest as e:
+        raise HTTPException(400, str(e)) from e
+
+
+def _describe(meta: dict) -> dict:
+    df = storage.load_frame(meta["id"])
+    types = meta["types"]
+    conv = convert(df, types)
+    cols = []
+    for c in df.columns:
+        info = {"name": c, "type": types.get(c, "text"), "missing": int(conv[c].isna().sum())}
+        if info["type"] == "category":
+            info["values"] = conv[c].dropna().astype(str).value_counts().head(200).index.tolist()
+        if info["type"] == "date":
+            info["min"], info["max"] = str(conv[c].min()), str(conv[c].max())
+        cols.append(info)
+    meta = {k: v for k, v in meta.items() if k != "columns_map"}
+    return {**meta, "columns_info": cols, "suggested": suggest(conv, types),
+            "preview": records(conv, 20), "duplicates": int(df.duplicated().sum())}
+
+
+@app.get("/api/health")
+def health():
+    return {"ok": True}
+
+
+# datasets -------------------------------------------------------------------
+@app.get("/api/datasets")
+def list_datasets():
+    return storage.list_datasets()
+
+
+@app.get("/api/database")
+def database_info():
+    e = storage.engine()
+    return {"dialect": e.dialect.name, "database": e.url.database if e.dialect.name != "sqlite" else "local SQLite file",
+            "host": e.url.host, "schema": storage._schema()}
+
+
+@app.post("/api/imports/preview")
+async def import_preview(file: UploadFile = File(...)):
+    """Step 1: read the workbook and propose a table for each sheet (nothing is written yet)."""
+    content = await file.read()
+    if len(content) > MAX_UPLOAD:
+        raise HTTPException(413, "File is too large")
+    try:
+        return importer.preview(file.filename or "upload.xlsx", content)
+    except (ValueError, importer.ImportError_) as e:
+        raise HTTPException(400, str(e)) from e
+    except Exception as e:  # noqa: BLE001 - corrupt workbook etc.
+        raise HTTPException(400, f"Could not read the file: {e}") from e
+
+
+@app.post("/api/imports/{import_id}/plan")
+def import_plan(import_id: str, choice: SheetChoice):
+    """Dry run for one sheet: how many rows would be inserted, updated, unchanged or deleted."""
+    try:
+        return importer.plan(import_id, choice.model_dump())
+    except importer.ImportError_ as e:
+        raise HTTPException(400, str(e)) from e
+
+
+@app.post("/api/imports/{import_id}/commit")
+def import_commit(import_id: str, body: CommitRequest):
+    """Step 2: write each sheet to its table."""
+    try:
+        return importer.commit(import_id, [c.model_dump() for c in body.sheets])
+    except importer.ImportError_ as e:
+        raise HTTPException(400, str(e)) from e
+
+
+@app.post("/api/datasets/sample")
+def create_sample():
+    return importer.import_frame(sample_sales(), "Sample sales", "sample")
+
+
+@app.post("/api/datasets/combine")
+def combine(req: CombineRequest):
+    a, b = _meta_or_404(req.left), _meta_or_404(req.right)
+    da, db = storage.load_frame(a["id"]), storage.load_frame(b["id"])
+    if req.mode == "append":
+        df = pd.concat([da, db], ignore_index=True)
+        types = {**b["types"], **a["types"]}
+    else:
+        if not req.key:
+            raise HTTPException(400, "Choose a key column to join on")
+        kb = next((c for c in db.columns if c.lower() == req.key.lower()), None)
+        if req.key not in da.columns or not kb:
+            raise HTTPException(400, f"Both datasets need a '{req.key}' column")
+        left, right = da.copy(), db.rename(columns={kb: req.key})
+        left["_k"] = left[req.key].astype("string").str.strip().str.lower()
+        right["_k"] = right[req.key].astype("string").str.strip().str.lower()
+        right = right.drop(columns=[req.key]).drop_duplicates("_k")
+        df = left.merge(right, on="_k", how=req.how, suffixes=("", f" ({b['name']})")).drop(columns="_k")
+        types = {**b["types"], **a["types"]}
+        types = {c: types.get(c) for c in df.columns if types.get(c)}
+    return importer.import_frame(df, req.name or f"{a['name']} + {b['name']}", "combined", types)
+
+
+@app.get("/api/datasets/{ds_id}/uploads")
+def uploads(ds_id: str):
+    _meta_or_404(ds_id)
+    return storage.list_uploads(ds_id)
+
+
+@app.get("/api/datasets/{ds_id}")
+def get_dataset(ds_id: str):
+    return _describe(_meta_or_404(ds_id))
+
+
+@app.patch("/api/datasets/{ds_id}")
+def rename(ds_id: str, body: dict):
+    _meta_or_404(ds_id)
+    if not str(body.get("name", "")).strip():
+        raise HTTPException(400, "Name is required")
+    storage.rename_dataset(ds_id, str(body["name"]).strip())
+    return storage.get_meta(ds_id)
+
+
+@app.delete("/api/datasets/{ds_id}")
+def delete(ds_id: str):
+    _meta_or_404(ds_id)
+    storage.delete_dataset(ds_id)
+    return {"ok": True}
+
+
+# analysis -------------------------------------------------------------------
+@app.post("/api/datasets/{ds_id}/analyze")
+def analyze(ds_id: str, cfg: AnalysisConfig):
+    return _run(service.analyze, ds_id, cfg)
+
+
+@app.post("/api/datasets/{ds_id}/whatif")
+def whatif(ds_id: str, req: WhatIfRequest):
+    return _run(service.whatif, ds_id, req)
+
+
+@app.post("/api/datasets/{ds_id}/scatter")
+def scatter(ds_id: str, cfg: AnalysisConfig, x: str, y: str, color: str | None = None):
+    return _run(service.scatter, ds_id, cfg, x, y, color)
+
+
+@app.post("/api/datasets/{ds_id}/rows")
+def rows(ds_id: str, cfg: AnalysisConfig, offset: int = Query(0, ge=0), limit: int = Query(50, ge=1, le=500),
+         sort: str | None = None, desc: bool = False, search: str | None = None):
+    return _run(service.rows_page, ds_id, cfg, offset, limit, sort, desc, search)
+
+
+@app.post("/api/datasets/{ds_id}/export.xlsx")
+def export_xlsx(ds_id: str, cfg: AnalysisConfig):
+    meta = _meta_or_404(ds_id)
+    result = _run(service.analyze, ds_id, cfg)
+    _, rows_, _, _ = service.prepare(ds_id, cfg)
+    data = xlsx_report(result, meta["name"], rows_)
+    return Response(data, media_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+                    headers={"Content-Disposition": 'attachment; filename="insight-report.xlsx"'})
+
+
+@app.post("/api/datasets/{ds_id}/export.csv")
+def export_csv(ds_id: str, cfg: AnalysisConfig):
+    _meta_or_404(ds_id)
+    _, rows_, _, _ = _run(service.prepare, ds_id, cfg)
+    buf = io.StringIO()
+    rows_.to_csv(buf, index=False)
+    return Response(buf.getvalue(), media_type="text/csv",
+                    headers={"Content-Disposition": 'attachment; filename="cleaned-data.csv"'})
+
+
+@app.post("/api/datasets/{ds_id}/ask")
+def ask(ds_id: str, req: AskRequest):
+    _meta_or_404(ds_id)
+    try:
+        return _run(ask_mod.ask, ds_id, req.question, req.config, req.history)
+    except anthropic.AuthenticationError as e:
+        raise HTTPException(503, "Claude is not set up: the API key or sign-in was rejected.") from e
+    except anthropic.RateLimitError as e:
+        raise HTTPException(429, "Claude is rate limited right now. Try again shortly.") from e
+    except anthropic.APIConnectionError as e:
+        raise HTTPException(502, "Could not reach the Claude API.") from e
+    except anthropic.APIStatusError as e:
+        raise HTTPException(502, f"Claude API error: {e.message}") from e
+    except TypeError as e:  # raised by the client when no credentials are configured
+        if "api_key" in str(e) or "auth" in str(e).lower():
+            raise HTTPException(503, "Claude is not set up: set ANTHROPIC_API_KEY or run `ant auth login`.") from e
+        raise
+
+
+# saved items: scenarios, snapshots, views, alerts ---------------------------
+KINDS = {"scenarios", "snapshots", "views"}
+
+
+@app.get("/api/datasets/{ds_id}/items/{kind}")
+def list_items(ds_id: str, kind: str):
+    if kind not in KINDS | {"alerts"}:
+        raise HTTPException(404, "Unknown item type")
+    return storage.list_items(ds_id, kind.rstrip("s") if kind == "alerts" else kind)
+
+
+@app.post("/api/datasets/{ds_id}/items/{kind}")
+def add_item(ds_id: str, kind: str, item: SavedItem):
+    _meta_or_404(ds_id)
+    if kind not in KINDS:
+        raise HTTPException(404, "Unknown item type")
+    return storage.add_item(ds_id, kind, item.name, item.payload)
+
+
+@app.post("/api/datasets/{ds_id}/alerts")
+def add_alert(ds_id: str, rule: AlertRule):
+    _meta_or_404(ds_id)
+    return storage.add_item(ds_id, "alert", rule.name, rule.model_dump())
+
+
+@app.delete("/api/items/{item_id}")
+def delete_item(item_id: str):
+    storage.delete_item(item_id)
+    return {"ok": True}
+
+
+# frontend -------------------------------------------------------------------
+DIST = Path(os.environ.get("FRONTEND_DIST", Path(__file__).resolve().parents[2] / "frontend" / "dist"))
+if DIST.is_dir():
+    app.mount("/assets", StaticFiles(directory=DIST / "assets"), name="assets")
+
+    @app.get("/{path:path}", include_in_schema=False)
+    def spa(path: str):
+        f = (DIST / path).resolve()
+        inside = f.is_relative_to(DIST.resolve())
+        return FileResponse(f if path and inside and f.is_file() else DIST / "index.html")

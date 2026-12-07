@@ -1,0 +1,160 @@
+import type { Analysis } from '../api'
+import { C, fmt, pct, share } from '../format'
+import { BreakdownChart, Legend, Pareto, SegmentTrend, Sparkline, TargetChart, TrendChart, VarianceChart } from './Charts'
+
+function Kpi({ label, value, sub, tone, spark }: { label: string; value: string; sub?: string; tone?: string; spark?: (number | null)[] }) {
+  return (
+    <div className="kpi">
+      <div className="l">{label}</div>
+      <div className="v">{value}</div>
+      {sub && <div className={`small ${tone ?? 'muted'}`}>{sub}</div>}
+      {spark && spark.length > 2 && <Sparkline data={spark} />}
+    </div>
+  )
+}
+const tone = (v: number | null | undefined) => (v == null ? undefined : v >= 0 ? 'good' : 'bad')
+
+export function Kpis({ a }: { a: Analysis }) {
+  const k = a.kpis, m = a.config.measure
+  return (
+    <div className="kpis">
+      <Kpi label={`Total ${m}`} value={fmt(k.total)} sub={`${k.rows.toLocaleString()} rows${k.first_label ? ` · ${k.first_label} – ${k.last_label}` : ''}`} />
+      {k.last_label && <Kpi label={`Latest (${k.last_label})`} value={fmt(k.last)} sub={`${pct(k.change)} vs previous`} tone={tone(k.change)} spark={k.spark} />}
+      {k.yoy != null && <Kpi label="vs same period last year" value={pct(k.yoy)} tone={tone(k.yoy)} sub="year over year" />}
+      {a.forecast && <Kpi label={`Forecast next ${a.config.horizon}`} value={fmt(k.forecast_total)}
+        sub={`next period ${pct(a.forecast.next_change)}`} tone={tone(a.forecast.next_change)} />}
+      {k.attainment != null && <Kpi label={`Target attainment ${a.targets?.ytd.year ?? ''}`} value={share(k.attainment)}
+        sub={k.attainment >= 1 ? 'on or above target' : 'below target'} tone={k.attainment >= 1 ? 'good' : 'bad'} />}
+      {k.attainment == null && <Kpi label={`Average ${m}`} value={fmt(k.mean)} sub={`median ${fmt(k.median)}`} />}
+    </div>
+  )
+}
+
+export function Insights({ a }: { a: Analysis }) {
+  return (
+    <div className="card">
+      <header><h2>Insights</h2><span className="muted small">generated from the current view</span></header>
+      <ul className="insights">
+        {a.insights.map((i, n) => <li key={n}><span className={`dot ${i.kind}`} />{i.text}</li>)}
+        {a.alerts.filter((x) => x.fired).map((x) => (
+          <li key={x.id}><span className="dot bad" /><b>Alert:</b>&nbsp;{x.name}</li>
+        ))}
+      </ul>
+    </div>
+  )
+}
+
+export function Overview({ a }: { a: Analysis }) {
+  const hasTarget = a.trend.some((p) => p.target != null)
+  return (
+    <>
+      <Kpis a={a} />
+      {a.trend.length > 0 && (
+        <div className="card">
+          <header>
+            <h2>{a.config.measure} by {a.config.period}</h2>
+            <Legend items={[['Actual', C.actual, 'line'], ...(a.forecast ? [['Forecast', C.forecast, 'dash'] as [string, string, 'dash']] : []),
+              ...(hasTarget ? [['Target', C.target, 'dash'] as [string, string, 'dash']] : [])]} />
+          </header>
+          <TrendChart data={a.trend} />
+        </div>
+      )}
+      <Insights a={a} />
+      {a.breakdown && (
+        <div className="cols">
+          <div className="card"><header><h2>By {a.breakdown.column}</h2><span className="muted small">{a.breakdown.count} values</span></header>
+            <BreakdownChart b={a.breakdown} /></div>
+          {a.breakdown.rows[0]?.share != null && (
+            <div className="card"><header><h2>Pareto</h2><span className="muted small">share and cumulative share</span></header>
+              <Pareto b={a.breakdown} /></div>
+          )}
+          {a.breakdown.trend.length > 1 && (
+            <div className="card"><header><h2>{a.breakdown.column} over time</h2><span className="muted small">top {a.breakdown.trend_keys.length}</span></header>
+              <SegmentTrend rows={a.breakdown.trend} keys={a.breakdown.trend_keys} /></div>
+          )}
+          <div className="card">
+            <header><h2>{a.breakdown.column} table</h2></header>
+            <div className="scroll"><table>
+              <thead><tr><th>{a.breakdown.column}</th><th>Value</th><th>Share</th><th>Last period</th></tr></thead>
+              <tbody>{a.breakdown.rows.map((r) => (
+                <tr key={r.name}><td>{r.name}</td><td>{fmt(r.value, false)}</td><td>{share(r.share)}</td>
+                  <td className={tone(r.growth)}>{pct(r.growth)}</td></tr>))}</tbody>
+            </table></div>
+          </div>
+        </div>
+      )}
+    </>
+  )
+}
+
+export function ForecastView({ a }: { a: Analysis }) {
+  if (!a.forecast) return <div className="card muted">A forecast needs a date column and at least 3 periods of data.</div>
+  const f = a.forecast
+  return (
+    <>
+      <div className="card">
+        <header>
+          <h2>Forecast: {f.model_name}</h2>
+          <Legend items={[['Actual', C.actual, 'line'], ['Forecast', C.forecast, 'dash'], ['95% range', C.forecast], ['Model fit', C.muted, 'dash']]} />
+        </header>
+        <TrendChart data={a.trend} height={360} showFit showTarget={false} />
+        <p className="small muted">Circled points are unusual periods, more than 2.6 standard deviations from the model fit
+          {f.anomaly_labels.length ? `: ${f.anomaly_labels.join(', ')}` : ' (none found)'}.</p>
+      </div>
+      <div className="cols">
+        <div className="card">
+          <header><h2>Model comparison</h2><span className="muted small">error on the last {f.holdout} periods held out</span></header>
+          <table><thead><tr><th>Model</th><th>Error (WAPE)</th><th>Accuracy</th></tr></thead>
+            <tbody>{Object.entries(f.scores).map(([k, v]) => (
+              <tr key={k} style={k === f.model_name ? { fontWeight: 600 } : undefined}>
+                <td>{k}{k === f.model_name ? ' ✓' : ''}</td><td>{v == null ? '–' : share(v)}</td><td>{v == null ? '–' : share(1 - v)}</td></tr>))}
+            </tbody></table>
+          {!Object.keys(f.scores).length && <p className="muted small">Too little history to compare models.</p>}
+        </div>
+        <div className="card">
+          <header><h2>Forecast table</h2><span className="muted small">total {fmt(f.total)}</span></header>
+          <div className="scroll"><table>
+            <thead><tr><th>Period</th><th>Forecast</th><th>Low</th><th>High</th></tr></thead>
+            <tbody>{f.table.map((r) => <tr key={r.period}><td>{r.period}</td><td>{fmt(r.forecast, false)}</td>
+              <td>{fmt(r.lower, false)}</td><td>{fmt(r.upper, false)}</td></tr>)}</tbody>
+          </table></div>
+        </div>
+      </div>
+    </>
+  )
+}
+
+export function TargetsView({ a }: { a: Analysis }) {
+  const t = a.targets
+  if (!t) return <div className="card muted">Choose a target in the sidebar (last year + growth, a fixed value, or a target column) to compare against actuals.</div>
+  return (
+    <>
+      <div className="kpis">
+        <div className="kpi"><div className="l">{t.ytd.year} to date</div><div className="v">{share(t.ytd.attainment)}</div>
+          <div className="small muted">{fmt(t.ytd.actual)} of {fmt(t.ytd.target)}</div></div>
+        <div className="kpi"><div className="l">Periods on target</div><div className="v">{t.periods_hit} / {t.periods_with_target}</div></div>
+        {t.outlook.target > 0 && <div className="kpi"><div className="l">Forecast vs target (horizon)</div>
+          <div className={`v ${t.outlook.gap >= 0 ? 'good' : 'bad'}`}>{t.outlook.gap >= 0 ? '+' : ''}{fmt(t.outlook.gap)}</div>
+          <div className="small muted">{share(t.outlook.attainment)} of {fmt(t.outlook.target)}</div></div>}
+      </div>
+      <div className="card">
+        <header><h2>Target vs actual</h2>
+          <Legend items={[['Met target', C.actual], ['Below target', C.below], ['Forecast', C.forecast], ['Target', C.target, 'dash']]} /></header>
+        <TargetChart t={t} />
+      </div>
+      <div className="cols">
+        <div className="card"><header><h2>Variance</h2><Legend items={[['Above', C.good], ['Below', C.bad]]} /></header><VarianceChart t={t} /></div>
+        <div className="card"><header><h2>Detail</h2></header>
+          <div className="scroll"><table>
+            <thead><tr><th>Period</th><th>Actual</th><th>Target</th><th>Variance</th><th>Attainment</th></tr></thead>
+            <tbody>{t.rows.map((r) => (
+              <tr key={r.period} className={r.future ? 'muted' : undefined}>
+                <td>{r.period}{r.future ? ' (fc)' : ''}</td><td>{fmt(r.future ? r.forecast : r.actual, false)}</td>
+                <td>{fmt(r.target, false)}</td><td className={tone(r.variance)}>{fmt(r.variance, false)}</td><td>{share(r.attainment)}</td>
+              </tr>))}</tbody>
+          </table></div>
+        </div>
+      </div>
+    </>
+  )
+}

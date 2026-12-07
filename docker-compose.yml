@@ -1,0 +1,16 @@
+services:
+  app:
+    build: .
+    ports:
+      - "8000:8000"
+    environment:
+      # Supabase / PostgreSQL connection string; leave empty for a local SQLite file
+      - DATABASE_URL=${DATABASE_URL:-}
+      # PostgreSQL schema for the app's tables (e.g. insight); empty means public
+      - DB_SCHEMA=${DB_SCHEMA:-}
+      # Needed only for the "Ask Claude" tab
+      - ANTHROPIC_API_KEY=${ANTHROPIC_API_KEY:-}
+    volumes:
+      - insight-data:/data
+volumes:
+  insight-data:

@@ -1,0 +1,16 @@
+const compact = new Intl.NumberFormat(undefined, { notation: 'compact', maximumFractionDigits: 1 })
+const full = new Intl.NumberFormat(undefined, { maximumFractionDigits: 2 })
+
+export const fmt = (v: number | null | undefined, short = true) =>
+  v == null || !Number.isFinite(v) ? '–' : Math.abs(v) >= 10000 && short ? compact.format(v) : full.format(v)
+export const pct = (v: number | null | undefined, sign = true) =>
+  v == null || !Number.isFinite(v) ? '–' : `${sign && v > 0 ? '+' : ''}${(v * 100).toFixed(1)}%`
+export const share = (v: number | null | undefined) => (v == null ? '–' : `${(v * 100).toFixed(0)}%`)
+
+/** Chart colours, validated for contrast in light and dark themes. */
+export const C = {
+  actual: 'var(--c-actual)', forecast: 'var(--c-forecast)', scenario: 'var(--c-scenario)',
+  below: 'var(--c-below)', target: 'var(--c-target)', good: 'var(--c-good)', bad: 'var(--c-bad)',
+  grid: 'var(--grid)', muted: 'var(--muted)',
+}
+export const SERIES = ['var(--s1)', 'var(--s2)', 'var(--s3)', 'var(--s4)', 'var(--s5)', 'var(--s6)']
