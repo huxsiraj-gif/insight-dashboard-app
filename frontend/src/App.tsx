@@ -1,19 +1,29 @@
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useState } from 'react'
 import { api, type Analysis, type AuthStatus, type Config, type Dataset, type DatasetDetail, type ImportPreview } from './api'
 import { ImportDialog } from './components/ImportDialog'
-import { ConfigPanel } from './components/ConfigPanel'
 import { AskView, DataView, HistoryView, StatsView } from './components/Panels'
 import { ForecastView, Overview, TargetsView } from './components/Views'
 import { WhatIfView } from './components/WhatIfView'
-import { PortView } from './components/PortView'
+import { PortView, Skeleton, loadPort, portKey, type PortSettings } from './components/PortView'
+import { SettingsView } from './components/Settings'
+import { Icon } from './components/Icon'
+import { HelpView } from './components/Help'
+import { StatusBanners, Toaster } from './components/Feedback'
+import { TABS, TABS_FOR_KEYS, type Tab } from './pages'
+import { ago, resolvedMode, toast, usePrefs, type Prefs } from './prefs'
 
-const TABS = ['Port operations', 'Traffic & throughput', 'Traffic forecast', 'Performance targets', 'Capacity scenarios', 'Operational statistics', 'Port data', 'Ask Claude', 'Snapshots & alerts'] as const
-type Tab = typeof TABS[number]
+const ICONS: Record<Tab, string> = {
+  'Port operations': 'ship', 'Traffic & throughput': 'bars', 'Traffic forecast': 'trend', 'Performance targets': 'target',
+  'Capacity scenarios': 'sliders', 'Operational statistics': 'stats', 'Port data': 'table', 'Ask Claude': 'chat',
+  'Snapshots & alerts': 'bell', Settings: 'gear', Help: 'help',
+}
+// pages that use the general analysis (forecast, targets, statistics); the others do not wait for it
+const NEEDS_ANALYSIS = new Set<string>(['Traffic & throughput', 'Traffic forecast', 'Performance targets', 'Operational statistics', 'Port data', 'Snapshots & alerts'])
 
-function defaults(d: DatasetDetail): Config {
+function defaults(d: DatasetDetail, period: Prefs['period']): Config {
   const s = d.suggested
   return {
-    date_col: s.date_col, measure: s.measure ?? '', agg: 'sum', period: 'month', horizon: 6, model: 'auto',
+    date_col: s.date_col, measure: s.measure ?? '', agg: 'sum', period, horizon: 6, model: 'auto',
     segment_col: s.segment_col, filters: {}, exclude_outliers: false,
     target: s.target_col ? { mode: 'column', growth: 0.1, value: 0, column: s.target_col }
       : { mode: s.date_col ? 'yoy' : 'none', growth: 0.1, value: 0, column: null },
@@ -27,15 +37,13 @@ export default function App() {
   const checkAuth = useCallback(() => api.authStatus().then(setAuth)
     .catch(() => setAuth({ required: false, authenticated: true, configured: true })), [])
   useEffect(() => {
-    document.documentElement.dataset.theme = localStorage.getItem('insight:theme')
-      ?? (matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light')
     checkAuth()
     const onLost = () => setAuth((a) => a ? { ...a, authenticated: false } : a)
     window.addEventListener('insight:unauthorized', onLost)
     return () => window.removeEventListener('insight:unauthorized', onLost)
   }, [checkAuth])
 
-  if (!auth) return <div className="login"><span className="muted">Loading…</span></div>
+  if (!auth) return <div className="login"><div className="splash"><img src="/favicon.svg" alt="" width={48} height={48} /><b>MPL Port Insights</b><span className="spinner" /></div></div>
   if (!auth.configured) return <div className="login"><div className="login-card"><h1>MPL Port Insights</h1>
     <p className="error">This server is locked: set APP_PASSWORD in its environment settings, then restart it.</p></div></div>
   if (auth.required && !auth.authenticated) return <Login onDone={checkAuth} />
@@ -53,8 +61,9 @@ function Login({ onDone }: { onDone: () => void }) {
   return (
     <div className="login">
       <form className="login-card" onSubmit={submit}>
+        <img src="/favicon.svg" alt="" width={44} height={44} />
         <h1>MPL Port Insights</h1>
-        <p className="muted small">This dashboard is password protected.</p>
+        <p className="muted small">Maldives Ports Limited · port operations statistics. Sign in to continue.</p>
         <label className="small" htmlFor="pw">Password</label>
         <input id="pw" type="password" autoFocus autoComplete="current-password" value={pw} onChange={(e) => setPw(e.target.value)} />
         {err && <div className="error">{err}</div>}
@@ -65,45 +74,78 @@ function Login({ onDone }: { onDone: () => void }) {
 }
 
 function Dashboard({ canLogout, onLogout }: { canLogout: boolean; onLogout: () => void }) {
-  const [theme, setTheme] = useState<'light' | 'dark'>(() =>
-    (localStorage.getItem('insight:theme') as 'light' | 'dark') ?? (matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light'))
-  const [datasets, setDatasets] = useState<Dataset[]>([])
+  const [prefs, setPrefs] = usePrefs()
+  const [datasets, setDatasets] = useState<Dataset[] | null>(null)
   const [id, setId] = useState<string | null>(() => localStorage.getItem('insight:ds'))
   const [detail, setDetail] = useState<DatasetDetail | null>(null)
   const [cfg, setCfg] = useState<Config | null>(null)
+  const [ps, setPs] = useState<PortSettings | null>(null)
   const [a, setA] = useState<Analysis | null>(null)
-  const [tab, setTab] = useState<Tab>('Port operations')
+  const [aKey, setAKey] = useState('')
+  const [tab, setTab] = useState<Tab>(() => {
+    const want = prefs.startPage === 'last' ? localStorage.getItem('insight:tab') : prefs.startPage
+    return (TABS as readonly string[]).includes(want ?? '') ? want as Tab : 'Port operations'
+  })
   const [err, setErr] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
   const [tick, setTick] = useState(0)
+  const [navOpen, setNavOpen] = useState(false)
 
-  useEffect(() => { document.documentElement.dataset.theme = theme; localStorage.setItem('insight:theme', theme) }, [theme])
+  useEffect(() => { localStorage.setItem('insight:tab', TABS.includes(tab) ? tab : 'Port operations') }, [tab])
+  // with exactly one table, use it without asking
+  useEffect(() => { if (!id && datasets?.length === 1) setId(datasets[0].id) }, [id, datasets])
   const reloadList = useCallback(() => api.list().then(setDatasets).catch((e: Error) => setErr(e.message)), [])
   useEffect(() => { reloadList() }, [reloadList])
 
-  // dataset changes: load detail and restore its config
+  // table changes: load its details and restore its settings
   useEffect(() => {
-    if (!id) { setDetail(null); setCfg(null); setA(null); return }
+    setDetail(null); setCfg(null); setA(null); setAKey('')
+    if (!id) { setPs(null); localStorage.removeItem('insight:ds'); return }
     localStorage.setItem('insight:ds', id)
+    setPs(loadPort(id))
     api.get(id).then((d) => {
       setDetail(d)
       const saved = localStorage.getItem(cfgKey(id))
-      setCfg(saved ? { ...defaults(d), ...JSON.parse(saved) } : defaults(d))
-    }).catch(() => { setId(null); localStorage.removeItem('insight:ds') })
-  }, [id])
+      setCfg(saved ? { ...defaults(d, prefs.period), ...JSON.parse(saved) } : defaults(d, prefs.period))
+    }).catch(() => setId(null))
+  }, [id]) // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { if (id && cfg) localStorage.setItem(cfgKey(id), JSON.stringify(cfg)) }, [id, cfg])
+  useEffect(() => { if (id && ps) localStorage.setItem(portKey(id), JSON.stringify(ps)) }, [id, ps])
 
-  // config changes: re-run analysis
+  // general analysis: only when a page needs it, and only once per settings change
+  const key = id && cfg ? `${id}|${tick}|${JSON.stringify(cfg)}` : ''
   useEffect(() => {
-    if (!id || !cfg || !cfg.measure) return
-    localStorage.setItem(cfgKey(id), JSON.stringify(cfg))
+    if (!id || !cfg || !cfg.measure || !NEEDS_ANALYSIS.has(tab) || key === aKey) return
     setBusy(true)
     const t = setTimeout(() => {
-      api.analyze(id, cfg).then((r) => { setA(r); setErr(null) }).catch((e: Error) => setErr(e.message)).finally(() => setBusy(false))
-    }, 200)
-    return () => clearTimeout(t)
-  }, [id, cfg, tick])
+      api.analyze(id, cfg).then((r) => { setA(r); setAKey(key); setErr(null) })
+        .catch((e: Error) => setErr(e.message)).finally(() => setBusy(false))
+    }, 150)
+    return () => { clearTimeout(t); setBusy(false) }
+  }, [id, cfg, tab, key, aKey])
 
-  const onCreated = (d: Dataset) => { reloadList(); setId(d.id); setTab('Port operations') }
+  const go = useCallback((t: Tab) => { setTab(t); setNavOpen(false); window.scrollTo(0, 0) }, [])
+
+  // keyboard shortcuts: 1–9 pages, "," settings, "?" help, "d" light/dark
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      const el = e.target as HTMLElement
+      if (e.ctrlKey || e.metaKey || e.altKey || el.closest('input, textarea, select, [contenteditable="true"]')) return
+      const n = Number(e.key)
+      if (n >= 1 && n <= TABS_FOR_KEYS.length) go(TABS_FOR_KEYS[n - 1])
+      else if (e.key === ',') go('Settings')
+      else if (e.key === '?') go('Help')
+      else if (e.key === 'd' || e.key === 'D') {
+        const next = resolvedMode(prefs) === 'dark' ? 'light' : 'dark'
+        setPrefs({ mode: next }); toast(`${next === 'dark' ? 'Dark' : 'Light'} mode`, 'info')
+      } else return
+      e.preventDefault()
+    }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [go, prefs, setPrefs])
+
+  const onCreated = (d: Dataset) => { reloadList(); setId(d.id); go('Port operations'); toast(`Added "${d.name}"`) }
   const [pending, setPending] = useState<ImportPreview | null>(null)
   const [db, setDb] = useState<{ dialect: string; database: string; host: string | null } | null>(null)
   useEffect(() => { api.database().then(setDb).catch(() => {}) }, [])
@@ -113,96 +155,97 @@ function Dashboard({ canLogout, onLogout }: { canLogout: boolean; onLogout: () =
     try { setPending(await api.importPreview(files[0])) } catch (e) { setErr((e as Error).message) } finally { setBusy(false) }
   }
   const imported = (table: string) => {
-    setPending(null); reloadList()
-    if (table === id) { setTick((t) => t + 1); api.get(table).then(setDetail) } else { setId(table); setTab('Port operations') }
+    setPending(null); reloadList(); toast('Imported to the database')
+    if (table === id) { setTick((t) => t + 1); api.get(table).then(setDetail) } else setId(table)
+    go('Port operations')
   }
+  const remove = async () => {
+    if (!id || !confirm(`Delete the table "${detail?.table_name ?? id}" from the database, with all its records and saved items?`)) return
+    try { await api.remove(id); setId(null); reloadList(); toast('Table deleted') }
+    catch (e) { toast((e as Error).message, 'bad') }
+  }
+  const filters = cfg ? Object.entries(cfg.filters).filter(([, v]) => v.length) : []
+  const dataPage = tab !== 'Settings' && tab !== 'Help'
+  const loading = datasets === null
 
   return (
-    <div className="app">
-      {pending && <ImportDialog preview={pending} datasets={datasets} onClose={() => setPending(null)} onDone={imported} />}
-      <aside className="side">
-        <div><h1>MPL Port Insights</h1><div className="small muted">Maldives Ports Limited · operations statistics</div></div>
-        {canLogout && <button className="ghost small" onClick={onLogout}>Sign out</button>}
-        <section>
-          <h3>Port data table</h3>
-          <select value={id ?? ''} onChange={(e) => setId(e.target.value || null)}>
-            <option value="">Choose a port data table…</option>
-            {datasets.map((d) => <option key={d.id} value={d.id}>{d.name} ({d.rows.toLocaleString()} rows)</option>)}
-          </select>
-          <UploadButton onFiles={upload} />
-          {db && <span className="small muted">Stored in {db.dialect === 'postgresql' ? `PostgreSQL${db.host?.includes('supabase') ? ' (Supabase)' : ''}` : 'a local SQLite database'}
-            {detail ? <> · table <code>{detail.table_name}</code></> : null}</span>}
-          {id && <button className="ghost small" onClick={async () => {
-            if (!confirm(`Delete the table "${detail?.table_name ?? id}" from the database, with all its rows and saved items?`)) return
-            await api.remove(id); setId(null); reloadList()
-          }}>Delete table</button>}
-        </section>
-        {detail && cfg && <ConfigPanel detail={detail} cfg={cfg} set={setCfg} />}
-      </aside>
+    <div className="shell">
+      <Toaster />
+      {pending && <ImportDialog preview={pending} datasets={datasets ?? []} onClose={() => setPending(null)} onDone={imported} />}
+      <nav className={`nav ${navOpen ? 'open' : ''}`}>
+        <div className="brand">
+          <img src="/favicon.svg" alt="" width={30} height={30} />
+          <div><b>MPL Port Insights</b><span>Maldives Ports Limited</span></div>
+          <button className="ghost menu" aria-label="Menu" onClick={() => setNavOpen(!navOpen)}><Icon name="menu" /></button>
+        </div>
+        <div className="nav-items">
+          {TABS.filter((t) => t !== 'Settings' && t !== 'Help').map((t) => (
+            <button key={t} className={t === tab ? 'on' : ''} onClick={() => go(t)}><Icon name={ICONS[t]} />{t}</button>))}
+          <span className="nav-spacer" />
+          <button className={tab === 'Help' ? 'on' : ''} onClick={() => go('Help')}><Icon name="help" />Help</button>
+          <button className={tab === 'Settings' ? 'on' : ''} onClick={() => go('Settings')}><Icon name="gear" />Settings</button>
+          <span className="nav-version small">v{__APP_VERSION__}</span>
+        </div>
+      </nav>
 
       <main className="main">
-        {!id ? <Welcome onFiles={upload} onSample={() => api.sample().then(onCreated)} busy={busy} /> : (
+        <StatusBanners />
+        <header className="appbar">
+          <div className="title">
+            <h1>{tab}</h1>
+            {dataPage && detail && <span className="small muted">{detail.name} · by {cfg?.period ?? 'month'} · updated {ago(detail.updated)}</span>}
+          </div>
+          <span className="spacer" />
+          {busy && <span className="spinner" title="Updating" />}
+          {dataPage && id && cfg && <>
+            <button onClick={() => { toast('Preparing Excel report…', 'info'); api.download(id, 'xlsx', cfg).catch((e: Error) => setErr(e.message)) }}><Icon name="download" />Excel report</button>
+            <button className="hide-sm" onClick={() => window.print()}>Print</button>
+          </>}
+        </header>
+        {dataPage && filters.length > 0 && cfg && (
+          <div className="chips filterbar">
+            <span className="small muted">Filtered:</span>
+            {filters.map(([c, v]) => (
+              <button key={c} className="chip on" title="Remove filter" onClick={() => { const f = { ...cfg.filters }; delete f[c]; setCfg({ ...cfg, filters: f }) }}>
+                {c}: {v.length > 2 ? `${v.length} selected` : v.join(', ')} ✕</button>))}
+            <button className="chip" onClick={() => go('Settings')}>Edit filters</button>
+          </div>
+        )}
+        {a?.alerts.some((x) => x.fired) && dataPage && (
+          <div className="error">⚑ {a.alerts.filter((x) => x.fired).map((x) => x.name).join(' · ')}</div>)}
+        {err && <div className="error">{err}</div>}
+
+        {tab === 'Settings' ? (
+          <SettingsView datasets={datasets ?? []} id={id} setId={setId} detail={detail} cfg={cfg} setCfg={setCfg} ps={ps} setPs={setPs}
+            db={db} onFiles={upload} onSample={() => { setBusy(true); api.sample().then(onCreated).catch((e: Error) => toast(e.message, 'bad')).finally(() => setBusy(false)) }}
+            onDelete={remove} busy={busy} prefs={prefs} setPrefs={setPrefs} canLogout={canLogout} onLogout={onLogout} />
+        ) : tab === 'Help' ? <HelpView /> : loading || (id && (!cfg || !detail || !ps)) ? <Skeleton /> : !id ? (
+          <div className="empty card">
+            <img src="/favicon.svg" alt="" width={56} height={56} />
+            <h2>{datasets?.length ? 'Choose a port data table' : 'No port data yet'}</h2>
+            <p className="muted">{datasets?.length ? 'Pick which table to analyse in Settings.'
+              : 'Upload your port statistics workbook (vessel calls, cargo throughput, equipment, yard, revenue) in Settings.'}</p>
+            <button className="primary" onClick={() => go('Settings')}>Open Settings</button>
+          </div>
+        ) : cfg && detail && ps && (
           <>
-            <div className="topbar">
-              <h1>{detail?.name ?? '…'}</h1>
-              {busy && <span className="small muted">updating…</span>}
-              <span className="spacer" />
-              {cfg && <>
-                <button onClick={() => api.download(id, 'xlsx', cfg).catch((e: Error) => setErr(e.message))}>Export Excel report</button>
-                <button onClick={() => api.download(id, 'csv', cfg).catch((e: Error) => setErr(e.message))}>Export CSV</button>
-                <button onClick={() => window.print()}>Print</button>
-              </>}
-              <button className="ghost" title="Toggle theme" onClick={() => setTheme(theme === 'dark' ? 'light' : 'dark')}>{theme === 'dark' ? '☀' : '☾'}</button>
-            </div>
-            {a?.alerts.some((x) => x.fired) && (
-              <div className="error">⚑ {a.alerts.filter((x) => x.fired).map((x) => x.name).join(' · ')}</div>)}
-            <nav className="tabs">{TABS.map((t) => <button key={t} className={t === tab ? 'on' : ''} onClick={() => setTab(t)}>{t}</button>)}</nav>
-            {err && <div className="error">{err}</div>}
-            {tab === 'Port operations' && cfg && detail && <PortView id={id} cfg={cfg} />}
-            {a && cfg && detail && (
+            {tab === 'Port operations' && <PortView id={id} cfg={cfg} ps={ps} openSettings={() => go('Settings')} />}
+            {tab === 'Capacity scenarios' && <WhatIfView id={id} cfg={cfg} detail={detail} />}
+            {tab === 'Ask Claude' && <AskView id={id} cfg={cfg} />}
+            {NEEDS_ANALYSIS.has(tab) && !a && <Skeleton tiles={4} />}
+            {a && (
               <>
                 {tab === 'Traffic & throughput' && <Overview a={a} />}
                 {tab === 'Traffic forecast' && <ForecastView a={a} />}
                 {tab === 'Performance targets' && <TargetsView a={a} />}
-                {tab === 'Capacity scenarios' && <WhatIfView id={id} cfg={cfg} detail={detail} />}
                 {tab === 'Operational statistics' && <StatsView id={id} a={a} cfg={cfg} detail={detail} />}
-                {tab === 'Port data' && <DataView id={id} cfg={cfg} a={a} datasets={datasets} onCreated={onCreated} detail={detail} tick={tick} />}
-                {tab === 'Ask Claude' && <AskView id={id} cfg={cfg} />}
+                {tab === 'Port data' && <DataView id={id} cfg={cfg} a={a} datasets={datasets ?? []} onCreated={onCreated} detail={detail} tick={tick} />}
                 {tab === 'Snapshots & alerts' && <HistoryView id={id} a={a} cfg={cfg} applyView={setCfg} refresh={() => setTick(tick + 1)} />}
               </>
             )}
           </>
         )}
       </main>
-    </div>
-  )
-}
-
-function UploadButton({ onFiles }: { onFiles: (f: FileList | null) => void }) {
-  const ref = useRef<HTMLInputElement>(null)
-  return (
-    <>
-      <input ref={ref} type="file" hidden accept=".xlsx,.xls,.xlsm,.csv,.txt" onChange={(e) => { onFiles(e.target.files); e.target.value = '' }} />
-      <button className="primary" onClick={() => ref.current?.click()}>Upload port statistics (Excel / CSV)</button>
-    </>
-  )
-}
-
-function Welcome({ onFiles, onSample, busy }: { onFiles: (f: FileList | null) => void; onSample: () => void; busy: boolean }) {
-  const [over, setOver] = useState(false)
-  return (
-    <div className="empty">
-      <div className={`drop ${over ? 'over' : ''}`}
-        onDragOver={(e) => { e.preventDefault(); setOver(true) }} onDragLeave={() => setOver(false)}
-        onDrop={(e) => { e.preventDefault(); setOver(false); onFiles(e.dataTransfer.files) }}>
-        <h2>Drop a port statistics workbook here</h2>
-        <p className="muted">Vessel calls, cargo throughput, equipment, yard and revenue sheets: each sheet becomes a database table,<br />with columns from the sheet's first row. 
-          Upload the same sheet again later and only the new and changed rows are written.</p>
-        <div style={{ display: 'flex', gap: 8, justifyContent: 'center' }}>
-          <UploadButton onFiles={onFiles} />
-          <button onClick={onSample} disabled={busy}>Try sample port data</button>
-        </div>
-      </div>
     </div>
   )
 }

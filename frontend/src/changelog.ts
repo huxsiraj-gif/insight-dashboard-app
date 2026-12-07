@@ -1,0 +1,24 @@
+// What's new, newest first. Shown in Settings → About.
+export const CHANGELOG: { version: string; date: string; items: string[] }[] = [
+  {
+    version: '2.0.0', date: '2026-12-07', items: [
+      'New app layout with a navigation bar, Settings and Help pages.',
+      'Port operations page: vessel calls, TEU, tonnes, turnaround, waiting time, berth occupancy, crane productivity, dwell and revenue.',
+      'Port terms throughout; Ask Claude answers as a port operations analyst.',
+      'Light, dark or system mode, four colour themes, compact layout and number format options.',
+      'Faster loading: compressed responses, cached results, background warm-up and loading placeholders.',
+      'Notifications, offline and new-version notices, keyboard shortcuts.',
+    ],
+  },
+  {
+    version: '1.1.0', date: '2026-12-07', items: [
+      'Password protection and online hosting on Render (Singapore).',
+    ],
+  },
+  {
+    version: '1.0.0', date: '2026-12-06', items: [
+      'Excel/CSV uploads become database tables; re-uploads write only new and changed rows.',
+      'Statistics, forecasts, targets, what-if scenarios, snapshots, alerts and Excel reports.',
+    ],
+  },
+]

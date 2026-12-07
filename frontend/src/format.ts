@@ -1,8 +1,10 @@
 const compact = new Intl.NumberFormat(undefined, { notation: 'compact', maximumFractionDigits: 1 })
 const full = new Intl.NumberFormat(undefined, { maximumFractionDigits: 2 })
 
+let style: 'compact' | 'full' = 'compact'
+export const setNumberStyle = (s: 'compact' | 'full') => { style = s }
 export const fmt = (v: number | null | undefined, short = true) =>
-  v == null || !Number.isFinite(v) ? '–' : Math.abs(v) >= 10000 && short ? compact.format(v) : full.format(v)
+  v == null || !Number.isFinite(v) ? '–' : Math.abs(v) >= 10000 && short && style === 'compact' ? compact.format(v) : full.format(v)
 export const pct = (v: number | null | undefined, sign = true) =>
   v == null || !Number.isFinite(v) ? '–' : `${sign && v > 0 ? '+' : ''}${(v * 100).toFixed(1)}%`
 export const share = (v: number | null | undefined) => (v == null ? '–' : `${(v * 100).toFixed(0)}%`)

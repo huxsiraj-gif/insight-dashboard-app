@@ -1,0 +1,10 @@
+{
+  "name": "MPL Port Insights",
+  "short_name": "Port Insights",
+  "description": "Port operations statistics for Maldives Ports Limited",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#f6f6f4",
+  "theme_color": "#1757ac",
+  "icons": [{ "src": "/favicon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any" }]
+}

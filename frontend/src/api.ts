@@ -81,8 +81,18 @@ export interface WhatIf {
 }
 export interface SavedItem<T = unknown> { id: string; name: string; payload: T; created: number }
 
+let slow = 0
 async function req<T>(path: string, init?: RequestInit): Promise<T> {
-  const r = await fetch(path, init)
+  const timer = setTimeout(() => { if (slow++ === 0) window.dispatchEvent(new Event('insight:slow')) }, 5000)
+  let r: Response
+  try {
+    r = await fetch(path, init)
+  } catch {
+    throw new Error(navigator.onLine ? 'Could not reach the server. Check your connection and try again.' : 'You are offline.')
+  } finally {
+    clearTimeout(timer)
+    if (slow > 0 && --slow === 0) window.dispatchEvent(new Event('insight:fast'))
+  }
   if (r.status === 401 && !path.startsWith('/api/auth/')) window.dispatchEvent(new Event('insight:unauthorized'))
   if (!r.ok) {
     let msg = r.statusText
@@ -109,10 +119,19 @@ export interface PortResult {
 }
 export interface PortRequest { filters: Config['filters']; period: Period; roles: Record<string, string | string[] | null>; berths: number | null; cleaning: Config['cleaning'] }
 
+export interface Health { ok: boolean; version: string; build: string | null; commit: string | null }
+export interface About {
+  version: string; frontend: { version?: string; build?: string }; commit: string | null; started: number; python: string
+  database: { dialect: string; host: string | null; schema: string | null }; tables: number
+  password_protection: boolean; ask_claude: boolean
+}
+
 export interface AuthStatus { required: boolean; authenticated: boolean; configured: boolean }
 
 export const api = {
   port: (id: string, body: PortRequest) => post<PortResult>(`/api/datasets/${id}/port`, body),
+  health: () => req<Health>('/api/health'),
+  about: () => req<About>('/api/about'),
   authStatus: () => req<AuthStatus>('/api/auth/status'),
   login: (password: string) => post<{ ok: boolean }>('/api/auth/login', { password }),
   logout: () => post<{ ok: boolean }>('/api/auth/logout', {}),

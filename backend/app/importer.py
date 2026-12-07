@@ -279,6 +279,7 @@ def sync(df: pd.DataFrame, *, table: str, new: bool, key_columns: list[str], rem
                 source_file=source or meta["source"], updated=stamp))
         conn.execute(S.uploads.insert().values(id=upload_id, table_name=table, file=source, sheet=sheet,
                                                report=json.dumps(report), created=stamp))
+    S.invalidate()
     report["upload_id"] = upload_id
     report["row_count"] = int(count)
     return report

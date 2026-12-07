@@ -1,14 +1,22 @@
 """FastAPI application: REST API, plus the built frontend when it exists."""
 from __future__ import annotations
 
+import hashlib
+import mimetypes
 import io
+import json
 import os
+import sys
+import threading
+import time
+from collections import OrderedDict
 from pathlib import Path
 
 import anthropic
 import pandas as pd
 from fastapi import FastAPI, File, Form, HTTPException, Query, Request, UploadFile
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.middleware.gzip import GZipMiddleware
 from fastapi.responses import FileResponse, JSONResponse, Response
 from fastapi.staticfiles import StaticFiles
 
@@ -20,6 +28,9 @@ from .sample import sample_port
 from .schemas import (AlertRule, AnalysisConfig, AskRequest, CombineRequest, CommitRequest, PortRequest, SavedItem,
                       SheetChoice, WhatIfRequest)
 
+mimetypes.add_type("application/manifest+json", ".webmanifest")
+
+DIST = Path(os.environ.get("FRONTEND_DIST", Path(__file__).resolve().parents[2] / "frontend" / "dist"))
 MAX_UPLOAD = int(os.environ.get("MAX_UPLOAD_MB", "50")) * 1024 * 1024
 
 app = FastAPI(title="Insight Dashboard API", version="1.0.0")
@@ -28,6 +39,51 @@ app.add_middleware(
     allow_origins=os.environ.get("CORS_ORIGINS", "http://localhost:5173").split(","),
     allow_methods=["*"], allow_headers=["*"], allow_credentials=True,
 )
+
+app.add_middleware(GZipMiddleware, minimum_size=1000)  # JSON and the JS bundle shrink 4-5x
+
+
+def _warm_up():
+    """Load the forecasting library and fit one model in the background at start-up, so the first
+    analysis a person runs does not pay that cost (several seconds on a small instance)."""
+    try:
+        import numpy as np
+
+        from . import analytics
+        analytics.forecast(np.linspace(10, 30, 36) + np.sin(np.arange(36)), 6, "month", "auto")
+        storage.list_datasets()
+    except Exception:  # noqa: BLE001 - warm-up is best effort
+        pass
+
+
+@app.on_event("startup")
+def _start_warm_up():
+    threading.Thread(target=_warm_up, daemon=True).start()
+
+
+# Results of the heavier endpoints, keyed by dataset version and request body. A dataset's
+# "updated" stamp changes with every import, so stale results are never served.
+_results: OrderedDict[str, object] = OrderedDict()
+_results_lock = threading.Lock()
+
+
+def _memo(kind: str, ds_id: str, body, fn):
+    meta = storage.get_meta(ds_id)
+    if not meta:
+        raise HTTPException(404, "Dataset not found")
+    raw = body.model_dump_json() if hasattr(body, "model_dump_json") else json.dumps(body, sort_keys=True, default=str)
+    key = hashlib.sha1(f"{kind}|{ds_id}|{meta['updated']}|{raw}".encode()).hexdigest()
+    with _results_lock:
+        if key in _results:
+            _results.move_to_end(key)
+            return _results[key]
+    value = fn()
+    with _results_lock:
+        _results[key] = value
+        while len(_results) > 64:
+            _results.popitem(last=False)
+    return value
+
 
 OPEN_PATHS = {"/api/health", "/api/auth/status", "/api/auth/login", "/api/auth/logout"}
 
@@ -77,9 +133,33 @@ def _describe(meta: dict) -> dict:
             "preview": records(conv, 20), "duplicates": int(df.duplicated().sum())}
 
 
+APP_VERSION = "2.0.0"
+STARTED = time.time()
+
+
+def _build() -> dict:
+    """Version of the frontend files this server is serving (written by the frontend build)."""
+    try:
+        return json.loads((DIST / "version.json").read_text())
+    except (OSError, ValueError):
+        return {}
+
+
 @app.get("/api/health")
 def health():
-    return {"ok": True}
+    """Open (no login): used by the host's health check and by open browsers to spot a new version."""
+    return {"ok": True, "version": APP_VERSION, "build": _build().get("build"),
+            "commit": (os.environ.get("RENDER_GIT_COMMIT") or "")[:7] or None}
+
+
+@app.get("/api/about")
+def about():
+    e = storage.engine()
+    return {"version": APP_VERSION, "frontend": _build(), "commit": os.environ.get("RENDER_GIT_COMMIT") or None,
+            "started": STARTED, "python": sys.version.split()[0],
+            "database": {"dialect": e.dialect.name, "host": e.url.host, "schema": storage._schema()},
+            "tables": len(storage.list_datasets()), "password_protection": auth.required(),
+            "ask_claude": bool(os.environ.get("ANTHROPIC_API_KEY"))}
 
 
 @app.get("/api/auth/status")
@@ -203,13 +283,15 @@ def delete(ds_id: str):
 # analysis -------------------------------------------------------------------
 @app.post("/api/datasets/{ds_id}/analyze")
 def analyze(ds_id: str, cfg: AnalysisConfig):
-    return _run(service.analyze, ds_id, cfg)
+    result = _memo("analyze", ds_id, cfg, lambda: _run(service.analyze, ds_id, cfg.model_copy(deep=True)))
+    return {**result, "alerts": service.check_alerts(ds_id, result)}  # alerts can change without new data
 
 
 @app.post("/api/datasets/{ds_id}/port")
 def port_kpis(ds_id: str, req: PortRequest):
     """Port operations KPIs: calls, turnaround, waiting, berth occupancy, throughput, productivity."""
-    return _run(port.analyze, ds_id, req.filters, req.period, req.roles, req.berths, req.cleaning.model_dump())
+    return _memo("port", ds_id, req, lambda: _run(port.analyze, ds_id, req.filters, req.period, req.roles, req.berths,
+                                                  req.cleaning.model_dump()))
 
 
 @app.post("/api/datasets/{ds_id}/whatif")
@@ -303,9 +385,17 @@ def delete_item(item_id: str):
 
 
 # frontend -------------------------------------------------------------------
-DIST = Path(os.environ.get("FRONTEND_DIST", Path(__file__).resolve().parents[2] / "frontend" / "dist"))
 if DIST.is_dir():
     app.mount("/assets", StaticFiles(directory=DIST / "assets"), name="assets")
+
+    @app.middleware("http")
+    async def cache_assets(request: Request, call_next):
+        response = await call_next(request)
+        if request.url.path.startswith("/assets/") and response.status_code == 200:
+            response.headers["Cache-Control"] = "public, max-age=31536000, immutable"  # file names change per build
+        elif response.headers.get("content-type", "").startswith("text/html"):
+            response.headers["Cache-Control"] = "no-cache"
+        return response
 
     @app.get("/{path:path}", include_in_schema=False)
     def spa(path: str):

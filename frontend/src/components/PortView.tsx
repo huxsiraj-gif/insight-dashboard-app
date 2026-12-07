@@ -39,27 +39,39 @@ function Tile({ k }: { k: PortKpi }) {
   )
 }
 
-export function PortView({ id, cfg }: { id: string; cfg: Config }) {
-  const key = `insight:port:${id}`
-  const [roles, setRoles] = useState<Roles>(() => JSON.parse(localStorage.getItem(key) ?? '{}').roles ?? {})
-  const [berths, setBerths] = useState<number | null>(() => JSON.parse(localStorage.getItem(key) ?? '{}').berths ?? null)
+export interface PortSettings { roles: Roles; berths: number | null }
+export const portKey = (id: string) => `insight:port:${id}`
+export const loadPort = (id: string): PortSettings => ({ roles: {}, berths: null, ...JSON.parse(localStorage.getItem(portKey(id)) ?? '{}') })
+
+function usePort(id: string, cfg: Config, ps: PortSettings) {
   const [r, setR] = useState<PortResult | null>(null)
   const [err, setErr] = useState<string | null>(null)
+  useEffect(() => {
+    const t = setTimeout(() => {
+      api.port(id, { filters: cfg.filters, period: cfg.period, roles: ps.roles, berths: ps.berths, cleaning: cfg.cleaning })
+        .then((x) => { setR(x); setErr(null) }).catch((e: Error) => setErr(e.message))
+    }, 120)
+    return () => clearTimeout(t)
+  }, [id, cfg.filters, cfg.period, cfg.cleaning, ps.roles, ps.berths])
+  return { r, err }
+}
+
+export function Skeleton({ tiles = 6, chart = true }: { tiles?: number; chart?: boolean }) {
+  return (
+    <>
+      <div className="kpis">{Array.from({ length: tiles }, (_, i) => <div key={i} className="kpi skel" />)}</div>
+      {chart && <div className="card skel" style={{ height: 300 }} />}
+    </>
+  )
+}
+
+export function PortView({ id, cfg, ps, openSettings }: { id: string; cfg: Config; ps: PortSettings; openSettings: () => void }) {
+  const { r, err } = usePort(id, cfg, ps)
   const [metric, setMetric] = useState<string | null>(null)
   const [dim, setDim] = useState<string | null>(null)
-  const [showRoles, setShowRoles] = useState(false)
-
-  useEffect(() => {
-    localStorage.setItem(key, JSON.stringify({ roles, berths }))
-    const t = setTimeout(() => {
-      api.port(id, { filters: cfg.filters, period: cfg.period, roles, berths, cleaning: cfg.cleaning })
-        .then((x) => { setR(x); setErr(null) }).catch((e: Error) => setErr(e.message))
-    }, 200)
-    return () => clearTimeout(t)
-  }, [id, key, cfg.filters, cfg.period, cfg.cleaning, roles, berths])
 
   if (err) return <div className="error">{err}</div>
-  if (!r) return <div className="muted">Loading port KPIs…</div>
+  if (!r) return <Skeleton />
 
   const kpis = r.kpis
   const m = metric && r.series[metric] ? metric : (kpis.find((k) => ['teu', 'tonnes', 'calls'].includes(k.key))?.key ?? kpis[0]?.key)
@@ -72,8 +84,8 @@ export function PortView({ id, cfg }: { id: string; cfg: Config }) {
   return (
     <>
       {kpis.length === 0 && (
-        <div className="card"><p>No port measures found in this table. Open <b>Column roles</b> below and tell the app which
-          columns hold arrival/berthing/departure times, TEU, tonnes, calls or revenue.</p></div>)}
+        <div className="card"><p>No port measures found in this table. In <button className="linkish" onClick={openSettings}>Settings → Column roles</button>,
+          tell the app which columns hold arrival/berthing/departure times, TEU, tonnes, calls or revenue.</p></div>)}
       <div className="kpis">{kpis.map((k) => <Tile key={k.key} k={k} />)}</div>
 
       {mk && data.length > 1 && (
@@ -156,16 +168,31 @@ export function PortView({ id, cfg }: { id: string; cfg: Config }) {
         </div>
       )}
 
+      <p className="small muted">Columns are matched to port measures automatically.{' '}
+        <button className="linkish" onClick={openSettings}>Check or change column roles in Settings</button>.</p>
+    </>
+  )
+}
+
+
+export function RolesEditor({ id, cfg, ps, set }: { id: string; cfg: Config; ps: PortSettings; set: (p: PortSettings) => void }) {
+  const { r, err } = usePort(id, cfg, ps)
+  const { roles, berths } = ps
+  const setRoles = (x: Roles) => set({ ...ps, roles: x })
+  const setBerths = (b: number | null) => set({ ...ps, berths: b })
+  if (err) return <div className="error">{err}</div>
+  if (!r) return <div className="muted small">Loading…</div>
+  return (
       <div className="card">
         <header>
           <h2>Column roles</h2>
           <div style={{ display: 'flex', gap: 8 }}>
-            {Object.keys(roles).length > 0 && <button className="ghost" onClick={() => { setRoles({}); setBerths(null) }}>Reset to detected</button>}
-            <button onClick={() => setShowRoles(!showRoles)}>{showRoles ? 'Hide' : 'Edit'}</button>
+            {Object.keys(roles).length > 0 && <button className="ghost" onClick={() => set({ roles: {}, berths: null })}>Reset to detected</button>}
+            
           </div>
         </header>
         <p className="small muted" style={{ marginTop: 0 }}>Which columns hold which port measure. Detected from the column names; change any that are wrong.</p>
-        {showRoles && (
+        {(
           <div className="grid2" style={{ gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))' }}>
             {Object.entries(r.role_options).filter(([, o]) => o.columns.length).map(([role, o]) => {
               const cur = r.roles[role]
@@ -190,6 +217,5 @@ export function PortView({ id, cfg }: { id: string; cfg: Config }) {
           </div>
         )}
       </div>
-    </>
   )
 }

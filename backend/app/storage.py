@@ -115,16 +115,42 @@ def _meta(r) -> dict:
     }
 
 
+# The registry is read on almost every request; each read is a round trip to the database, which
+# is slow when the database is far away (Supabase). This process is the only writer, so the
+# registry and table definitions are cached here and dropped whenever this process writes.
+_CACHE_TTL = 300.0
+_cache: dict[str, tuple[float, object]] = {}
+
+
+def _cached(key: str, load):
+    hit = _cache.get(key)
+    if hit and time.time() - hit[0] < _CACHE_TTL:
+        return hit[1]
+    value = load()
+    _cache[key] = (time.time(), value)
+    return value
+
+
+def invalidate() -> None:
+    """Forget cached registry rows and table definitions (call after any write)."""
+    _cache.clear()
+
+
+def _registry() -> dict[str, dict]:
+    def load():
+        with engine().connect() as c:
+            rows = c.execute(select(registry).order_by(registry.c.updated.desc())).fetchall()
+        return {r.table_name: _meta(r) for r in rows}
+    return _cached("registry", load)
+
+
 def list_datasets() -> list[dict]:
-    with engine().connect() as c:
-        rows = c.execute(select(registry).order_by(registry.c.updated.desc())).fetchall()
-    return [_meta(r) for r in rows]
+    return [dict(m) for m in _registry().values()]
 
 
 def get_meta(ds_id: str) -> dict | None:
-    with engine().connect() as c:
-        r = c.execute(select(registry).where(registry.c.table_name == ds_id)).fetchone()
-    return _meta(r) if r else None
+    m = _registry().get(ds_id)
+    return dict(m) if m else None
 
 
 def table_exists(name: str) -> bool:
@@ -132,7 +158,7 @@ def table_exists(name: str) -> bool:
 
 
 def data_table(name: str) -> Table:
-    return Table(name, MetaData(), autoload_with=engine())
+    return _cached(f"table:{name}", lambda: Table(name, MetaData(), autoload_with=engine()))
 
 
 def load_frame(ds_id: str) -> pd.DataFrame:
@@ -160,11 +186,13 @@ def delete_dataset(ds_id: str) -> None:
         c.execute(items.delete().where(items.c.dataset_id == ds_id))
         q = e.dialect.identifier_preparer.quote(ds_id)
         c.execute(text(f"drop table if exists {q}"))
+    invalidate()
 
 
 def rename_dataset(ds_id: str, name: str) -> None:
     with engine().begin() as c:
         c.execute(registry.update().where(registry.c.table_name == ds_id).values(display_name=name))
+    invalidate()
 
 
 def list_uploads(ds_id: str) -> list[dict]:
