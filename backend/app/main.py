@@ -13,11 +13,11 @@ from fastapi.responses import FileResponse, JSONResponse, Response
 from fastapi.staticfiles import StaticFiles
 
 from . import ask as ask_mod
-from . import auth, importer, service, storage
+from . import auth, importer, port, service, storage
 from .parsing import convert, records, suggest
 from .report import xlsx_report
-from .sample import sample_sales
-from .schemas import (AlertRule, AnalysisConfig, AskRequest, CombineRequest, CommitRequest, SavedItem,
+from .sample import sample_port
+from .schemas import (AlertRule, AnalysisConfig, AskRequest, CombineRequest, CommitRequest, PortRequest, SavedItem,
                       SheetChoice, WhatIfRequest)
 
 MAX_UPLOAD = int(os.environ.get("MAX_UPLOAD_MB", "50")) * 1024 * 1024
@@ -147,7 +147,7 @@ def import_commit(import_id: str, body: CommitRequest):
 
 @app.post("/api/datasets/sample")
 def create_sample():
-    return importer.import_frame(sample_sales(), "Sample sales", "sample")
+    return importer.import_frame(sample_port(), "Sample port operations", "sample")
 
 
 @app.post("/api/datasets/combine")
@@ -206,6 +206,12 @@ def analyze(ds_id: str, cfg: AnalysisConfig):
     return _run(service.analyze, ds_id, cfg)
 
 
+@app.post("/api/datasets/{ds_id}/port")
+def port_kpis(ds_id: str, req: PortRequest):
+    """Port operations KPIs: calls, turnaround, waiting, berth occupancy, throughput, productivity."""
+    return _run(port.analyze, ds_id, req.filters, req.period, req.roles, req.berths, req.cleaning.model_dump())
+
+
 @app.post("/api/datasets/{ds_id}/whatif")
 def whatif(ds_id: str, req: WhatIfRequest):
     return _run(service.whatif, ds_id, req)
@@ -227,9 +233,13 @@ def export_xlsx(ds_id: str, cfg: AnalysisConfig):
     meta = _meta_or_404(ds_id)
     result = _run(service.analyze, ds_id, cfg)
     _, rows_, _, _ = service.prepare(ds_id, cfg)
-    data = xlsx_report(result, meta["name"], rows_)
+    try:
+        port_kpis_ = port.analyze(ds_id, cfg.filters, cfg.period, {}, None, cfg.cleaning.model_dump())
+    except Exception:  # noqa: BLE001 - the report still works without port KPIs
+        port_kpis_ = None
+    data = xlsx_report(result, meta["name"], rows_, port_kpis_)
     return Response(data, media_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
-                    headers={"Content-Disposition": 'attachment; filename="insight-report.xlsx"'})
+                    headers={"Content-Disposition": 'attachment; filename="mpl-port-report.xlsx"'})
 
 
 @app.post("/api/datasets/{ds_id}/export.csv")
@@ -239,7 +249,7 @@ def export_csv(ds_id: str, cfg: AnalysisConfig):
     buf = io.StringIO()
     rows_.to_csv(buf, index=False)
     return Response(buf.getvalue(), media_type="text/csv",
-                    headers={"Content-Disposition": 'attachment; filename="cleaned-data.csv"'})
+                    headers={"Content-Disposition": 'attachment; filename="port-data.csv"'})
 
 
 @app.post("/api/datasets/{ds_id}/ask")

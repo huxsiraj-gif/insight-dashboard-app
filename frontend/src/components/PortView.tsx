@@ -1,0 +1,195 @@
+import { useEffect, useState } from 'react'
+import { Bar, BarChart, CartesianGrid, Line, LineChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts'
+import { api, type Config, type PortKpi, type PortResult } from '../api'
+import { C, fmt, pct, share } from '../format'
+import { Sparkline, Tip, axis, yAxis } from './Charts'
+
+type Roles = Record<string, string | string[] | null>
+
+const VOLUME = new Set(['calls', 'teu', 'boxes', 'tonnes', 'revenue'])
+const hours = (v: number) => (v < 72 ? `${fmt(v)} h` : `${fmt(v / 24)} days`)
+
+/** Format a port metric by its unit. */
+export function fmtUnit(v: number | null | undefined, unit: string) {
+  if (v == null) return '–'
+  if (unit === '%') return share(v)
+  if (unit === 'h') return hours(v)
+  if (unit === 'days') return `${fmt(v)} days`
+  if (unit === 'moves/h') return `${fmt(v)} /h`
+  return fmt(v)
+}
+
+const COLS: [string, string, string][] = [
+  ['calls', 'Calls', ''], ['teu', 'TEU', ''], ['tonnes', 'Tonnes', ''], ['turn_h', 'Avg turnaround', 'h'],
+  ['wait_h', 'Avg waiting', 'h'], ['berth_h', 'Avg at berth', 'h'], ['occupancy', 'Occupancy', '%'],
+  ['productivity', 'Moves / crane h', 'moves/h'], ['dwell', 'Avg dwell', 'days'], ['revenue', 'Revenue', ''],
+  ['share', 'Share', '%'],
+]
+
+function Tile({ k }: { k: PortKpi }) {
+  const good = k.change == null || k.up_good == null ? undefined : (k.change >= 0) === k.up_good ? 'good' : 'bad'
+  return (
+    <div className="kpi">
+      <div className="l">{k.label}{k.unit && !['h', '%', 'days', 'moves/h'].includes(k.unit) && !k.label.includes(k.unit) ? ` (${k.unit})` : ''}</div>
+      <div className="v">{fmtUnit(k.value, k.unit)}</div>
+      {k.last_label && <div className={`small ${good ?? 'muted'}`}>
+        {k.last_label}: {fmtUnit(k.last, k.unit)} · {pct(k.change)}{k.yoy != null ? ` · YoY ${pct(k.yoy)}` : ''}</div>}
+      {k.spark.length > 2 && <Sparkline data={k.spark} />}
+    </div>
+  )
+}
+
+export function PortView({ id, cfg }: { id: string; cfg: Config }) {
+  const key = `insight:port:${id}`
+  const [roles, setRoles] = useState<Roles>(() => JSON.parse(localStorage.getItem(key) ?? '{}').roles ?? {})
+  const [berths, setBerths] = useState<number | null>(() => JSON.parse(localStorage.getItem(key) ?? '{}').berths ?? null)
+  const [r, setR] = useState<PortResult | null>(null)
+  const [err, setErr] = useState<string | null>(null)
+  const [metric, setMetric] = useState<string | null>(null)
+  const [dim, setDim] = useState<string | null>(null)
+  const [showRoles, setShowRoles] = useState(false)
+
+  useEffect(() => {
+    localStorage.setItem(key, JSON.stringify({ roles, berths }))
+    const t = setTimeout(() => {
+      api.port(id, { filters: cfg.filters, period: cfg.period, roles, berths, cleaning: cfg.cleaning })
+        .then((x) => { setR(x); setErr(null) }).catch((e: Error) => setErr(e.message))
+    }, 200)
+    return () => clearTimeout(t)
+  }, [id, key, cfg.filters, cfg.period, cfg.cleaning, roles, berths])
+
+  if (err) return <div className="error">{err}</div>
+  if (!r) return <div className="muted">Loading port KPIs…</div>
+
+  const kpis = r.kpis
+  const m = metric && r.series[metric] ? metric : (kpis.find((k) => ['teu', 'tonnes', 'calls'].includes(k.key))?.key ?? kpis[0]?.key)
+  const mk = kpis.find((k) => k.key === m)
+  const data = r.labels.map((l, i) => ({ label: l, value: m ? r.series[m]?.[i] ?? null : null }))
+  const b = r.breakdowns.find((x) => x.by === dim) ?? r.breakdowns[0]
+  const cols = b ? COLS.filter(([c]) => b.rows.some((row) => row[c] != null)) : []
+  const barKey = b?.sort ?? 'calls'
+
+  return (
+    <>
+      {kpis.length === 0 && (
+        <div className="card"><p>No port measures found in this table. Open <b>Column roles</b> below and tell the app which
+          columns hold arrival/berthing/departure times, TEU, tonnes, calls or revenue.</p></div>)}
+      <div className="kpis">{kpis.map((k) => <Tile key={k.key} k={k} />)}</div>
+
+      {mk && data.length > 1 && (
+        <div className="card">
+          <header>
+            <h2>{mk.label} by {cfg.period}</h2>
+            <select style={{ width: 220 }} value={m ?? ''} onChange={(e) => setMetric(e.target.value)}>
+              {kpis.filter((k) => r.series[k.key]).map((k) => <option key={k.key} value={k.key}>{k.label}</option>)}
+            </select>
+          </header>
+          <ResponsiveContainer width="100%" height={300}>
+            {VOLUME.has(mk.key) ? (
+              <BarChart data={data} margin={{ top: 8, right: 8, bottom: 0, left: 0 }}>
+                <CartesianGrid vertical={false} stroke={C.grid} />
+                <XAxis dataKey="label" {...axis} minTickGap={16} />
+                <YAxis {...yAxis} />
+                <Tooltip content={<Tip format={(v) => fmtUnit(v, mk.unit)} />} cursor={{ fill: 'var(--panel-2)' }} />
+                <Bar dataKey="value" name={mk.label} fill={C.actual} radius={[3, 3, 0, 0]} isAnimationActive={false} />
+              </BarChart>
+            ) : (
+              <LineChart data={data} margin={{ top: 8, right: 8, bottom: 0, left: 0 }}>
+                <CartesianGrid vertical={false} stroke={C.grid} />
+                <XAxis dataKey="label" {...axis} minTickGap={16} />
+                <YAxis {...yAxis} tickFormatter={(v: number) => (mk.unit === '%' ? share(v) : fmt(v))} />
+                <Tooltip content={<Tip format={(v) => fmtUnit(v, mk.unit)} />} />
+                <Line dataKey="value" name={mk.label} stroke={C.actual} strokeWidth={2} dot={false} connectNulls isAnimationActive={false} />
+              </LineChart>
+            )}
+          </ResponsiveContainer>
+        </div>
+      )}
+
+      <div className="card">
+        <header><h2>Port insights</h2><span className="muted small">{r.rows.toLocaleString()} records · current filters</span></header>
+        <ul className="insights">
+          {r.insights.map((i, n) => <li key={n}><span className={`dot ${i.kind}`} />{i.text}</li>)}
+          {r.insights.length === 0 && <li className="muted">Not enough port measures for insights yet.</li>}
+        </ul>
+        {r.notes.length > 0 && <ul className="small muted" style={{ marginBottom: 0 }}>{r.notes.map((n) => <li key={n}>{n}</li>)}</ul>}
+      </div>
+
+      {b && (
+        <div className="cols">
+          <div className="card">
+            <header>
+              <h2>By {b.label.toLowerCase()}</h2>
+              <select style={{ width: 200 }} value={b.by} onChange={(e) => setDim(e.target.value)}>
+                {r.breakdowns.map((x) => <option key={x.by} value={x.by}>{x.label}</option>)}
+              </select>
+            </header>
+            <ResponsiveContainer width="100%" height={Math.max(160, Math.min(b.rows.length, 12) * 30 + 20)}>
+              <BarChart data={b.rows.slice(0, 12)} layout="vertical" margin={{ top: 0, right: 56, bottom: 0, left: 0 }}>
+                <XAxis type="number" hide />
+                <YAxis type="category" dataKey="name" {...axis} width={140} />
+                <Tooltip content={<Tip />} cursor={{ fill: 'var(--panel-2)' }} />
+                <Bar dataKey={barKey} name={COLS.find(([c]) => c === barKey)?.[1] ?? barKey} fill={C.actual} radius={[0, 4, 4, 0]}
+                  isAnimationActive={false} label={{ position: 'right', formatter: (v: unknown) => fmt(Number(v)), fontSize: 11, fill: 'var(--muted)' }} />
+              </BarChart>
+            </ResponsiveContainer>
+          </div>
+          <div className="card">
+            <header><h2>{b.label} table</h2><span className="muted small">{b.count} values</span></header>
+            <div className="scroll"><table>
+              <thead><tr><th>{b.label}</th>{cols.map(([c, l]) => <th key={c}>{l}</th>)}</tr></thead>
+              <tbody>{b.rows.map((row) => (
+                <tr key={row.name}><td>{row.name}</td>{cols.map(([c, , u]) => <td key={c}>{fmtUnit(row[c] ?? null, u)}</td>)}</tr>
+              ))}</tbody>
+            </table></div>
+          </div>
+        </div>
+      )}
+
+      {r.split.length > 0 && (
+        <div className="card">
+          <header><h2>Import / export</h2></header>
+          <table><thead><tr><th>Measure</th><th>Import / discharge</th><th>Export / load</th><th>Import share</th></tr></thead>
+            <tbody>{r.split.map((s) => (
+              <tr key={s.measure}><td>{s.measure}</td><td>{fmt(s.import, false)}</td><td>{fmt(s.export, false)}</td>
+                <td>{share((s.import ?? 0) / (((s.import ?? 0) + (s.export ?? 0)) || 1))}</td></tr>))}</tbody></table>
+        </div>
+      )}
+
+      <div className="card">
+        <header>
+          <h2>Column roles</h2>
+          <div style={{ display: 'flex', gap: 8 }}>
+            {Object.keys(roles).length > 0 && <button className="ghost" onClick={() => { setRoles({}); setBerths(null) }}>Reset to detected</button>}
+            <button onClick={() => setShowRoles(!showRoles)}>{showRoles ? 'Hide' : 'Edit'}</button>
+          </div>
+        </header>
+        <p className="small muted" style={{ marginTop: 0 }}>Which columns hold which port measure. Detected from the column names; change any that are wrong.</p>
+        {showRoles && (
+          <div className="grid2" style={{ gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))' }}>
+            {Object.entries(r.role_options).filter(([, o]) => o.columns.length).map(([role, o]) => {
+              const cur = r.roles[role]
+              return (
+                <label key={role}>{o.label}{o.multi ? ' (one or more)' : ''}
+                  {o.multi ? (
+                    <select multiple size={Math.min(4, o.columns.length)} value={Array.isArray(cur) ? cur : cur ? [cur] : []}
+                      onChange={(e) => setRoles({ ...roles, [role]: Array.from(e.target.selectedOptions, (x) => x.value) })}>
+                      {o.columns.map((c) => <option key={c}>{c}</option>)}
+                    </select>
+                  ) : (
+                    <select value={typeof cur === 'string' ? cur : ''} onChange={(e) => setRoles({ ...roles, [role]: e.target.value || '' })}>
+                      <option value="">None</option>{o.columns.map((c) => <option key={c}>{c}</option>)}
+                    </select>
+                  )}
+                </label>
+              )
+            })}
+            <label>Number of berths (for occupancy)
+              <input type="number" min={1} placeholder={r.berths ? String(r.berths) : 'from data'} value={berths ?? ''}
+                onChange={(e) => setBerths(e.target.value === '' ? null : Math.max(1, Number(e.target.value)))} /></label>
+          </div>
+        )}
+      </div>
+    </>
+  )
+}

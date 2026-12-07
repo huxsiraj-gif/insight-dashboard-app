@@ -10,7 +10,7 @@ from fastapi.testclient import TestClient  # noqa: E402
 
 from app import analytics as A  # noqa: E402
 from app.main import app  # noqa: E402
-from app.sample import sample_sales  # noqa: E402
+from sales_data import sample_sales  # noqa: E402
 
 client = TestClient(app)
 CFG = {"date_col": "Date", "measure": "Revenue", "period": "month", "horizon": 6, "segment_col": "Region",

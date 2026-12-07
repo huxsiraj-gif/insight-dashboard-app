@@ -20,7 +20,7 @@ export function StatsView({ id, a, cfg, detail }: { id: string; a: Analysis; cfg
   return (
     <>
       <div className="card">
-        <header><h2>Descriptive statistics</h2><span className="muted small">{a.kpis.rows.toLocaleString()} rows in view</span></header>
+        <header><h2>Operational statistics</h2><span className="muted small">{a.kpis.rows.toLocaleString()} rows in view</span></header>
         <div className="scroll"><table>
           <thead><tr>{['Column', 'Count', 'Missing', 'Mean', 'Std dev', 'Min', 'Q1', 'Median', 'Q3', 'Max', 'Skew', 'Outliers'].map((h) => <th key={h}>{h}</th>)}</tr></thead>
           <tbody>{a.stats.map((s) => (
@@ -128,18 +128,18 @@ function Combine({ id, datasets, onCreated }: { id: string; datasets: Dataset[];
   const keys = Object.keys(me?.types ?? {})
   return (
     <div className="card">
-      <header><h2>Combine with another dataset</h2></header>
+      <header><h2>Combine with another port data table</h2></header>
       <div className="grid2" style={{ gridTemplateColumns: 'repeat(auto-fit, minmax(160px, 1fr))', alignItems: 'end' }}>
-        <label>Dataset<select value={other} onChange={(e) => setOther(e.target.value)}>{others.map((d) => <option key={d.id} value={d.id}>{d.name}</option>)}</select></label>
+        <label>Port data table<select value={other} onChange={(e) => setOther(e.target.value)}>{others.map((d) => <option key={d.id} value={d.id}>{d.name}</option>)}</select></label>
         <label>How<select value={mode} onChange={(e) => setMode(e.target.value as 'append' | 'join')}>
           <option value="append">Append rows</option><option value="join">Join on a key column</option></select></label>
         {mode === 'join' && <>
           <label>Key column<select value={key} onChange={(e) => setKey(e.target.value)}><option value="">Choose…</option>{keys.map((k) => <option key={k}>{k}</option>)}</select></label>
           <label>Keep<select value={how} onChange={(e) => setHow(e.target.value)}>
-            <option value="left">All rows of this dataset</option><option value="inner">Only matches</option><option value="outer">Everything</option></select></label>
+            <option value="left">All records of this table</option><option value="inner">Only matches</option><option value="outer">Everything</option></select></label>
         </>}
         <button className="primary" onClick={() => api.combine({ left: id, right: other, mode, key: key || undefined, how })
-          .then((d) => { setErr(null); onCreated(d) }).catch((e: Error) => setErr(e.message))}>Create combined dataset</button>
+          .then((d) => { setErr(null); onCreated(d) }).catch((e: Error) => setErr(e.message))}>Create combined port table</button>
       </div>
       {err && <div className="error" style={{ marginTop: 8 }}>{err}</div>}
     </div>
@@ -149,10 +149,10 @@ function Combine({ id, datasets, onCreated }: { id: string; datasets: Dataset[];
 // ------------------------------------------------------------------ ask Claude
 type Msg = { role: 'user' | 'assistant'; content: string; trace?: string }
 const SUGGEST = (m: string, seg: string | null) => [
-  `Which ${seg ?? 'segment'} grew fastest in the last 3 months?`,
-  `What was total ${m} by quarter?`,
-  `Show the 5 largest rows by ${m}`,
-  `Is anything unusual in the latest period?`,
+  `Which ${seg ?? 'port'} grew fastest in ${m} over the last 3 months?`,
+  `What was total ${m} by quarter, by port?`,
+  `Which berths or vessel types had the longest turnaround?`,
+  `Is anything unusual in port operations in the latest month?`,
 ]
 
 function renderMd(text: string) {
@@ -198,7 +198,7 @@ export function AskView({ id, cfg }: { id: string; cfg: Config }) {
   }
   return (
     <div className="card">
-      <header><h2>Ask Claude about this data</h2><span className="muted small">answers use exact figures computed on the server</span></header>
+      <header><h2>Ask Claude about port operations</h2><span className="muted small">answers use exact figures computed on the server</span></header>
       <div className="chat">
         {!msgs.length && <div className="chips">{SUGGEST(cfg.measure, cfg.segment_col).map((s) =>
           <button key={s} className="chip" onClick={() => send(s)}>{s}</button>)}</div>}
@@ -210,7 +210,7 @@ export function AskView({ id, cfg }: { id: string; cfg: Config }) {
         {busy && <div className="msg assistant muted">Analysing…</div>}
         <div ref={end} />
         <form style={{ display: 'flex', gap: 8 }} onSubmit={(e) => { e.preventDefault(); send(q) }}>
-          <input value={q} onChange={(e) => setQ(e.target.value)} placeholder={`e.g. Which month had the highest ${cfg.measure}?`} />
+          <input value={q} onChange={(e) => setQ(e.target.value)} placeholder={`e.g. Which month had the highest ${cfg.measure}, and at which port?`} />
           <button className="primary" disabled={busy || !q.trim()}>Ask</button>
         </form>
       </div>
@@ -255,7 +255,7 @@ export function HistoryView({ id, a, cfg, applyView, refresh }:
               const name = prompt('Snapshot name', `${a.kpis.last_label ?? 'Snapshot'} – ${new Date().toLocaleDateString()}`)
               if (name) { await api.addItem<Snap>(id, 'snapshots', name, { config: cfg, kpis: a.kpis, insights: a.insights }); load() }
             }}>Save snapshot</button></header>
-          <p className="small muted">A snapshot records today's figures so you can compare after the data is updated.</p>
+          <p className="small muted">A snapshot records today's port figures so you can compare after new statistics are uploaded.</p>
           <ItemList items={snaps} onPick={(s) => setCmp(s.id)} picked={cmp} onDelete={(s) => api.deleteItem(s.id).then(load)} />
           {snap && (
             <table style={{ marginTop: 12 }}>
@@ -271,12 +271,12 @@ export function HistoryView({ id, a, cfg, applyView, refresh }:
               const name = prompt('View name', `${cfg.agg} of ${cfg.measure} by ${cfg.period}`)
               if (name) { await api.addItem<Config>(id, 'views', name, cfg); load() }
             }}>Save current view</button></header>
-          <p className="small muted">Saves the sidebar settings: measure, filters, target and cleaning.</p>
+          <p className="small muted">Saves the sidebar settings: port KPI, filters, performance target and cleaning.</p>
           <ItemList items={views} onPick={(v) => applyView(v.payload)} onDelete={(v) => api.deleteItem(v.id).then(load)} />
         </div>
       </div>
       <div className="card">
-        <header><h2>Alerts</h2><span className="muted small">checked every time the dashboard updates</span></header>
+        <header><h2>Alerts</h2><span className="muted small">checked every time port data or filters change</span></header>
         <div className="grid2" style={{ gridTemplateColumns: '2fr 2fr 80px 1fr auto', alignItems: 'end' }}>
           <label>Name<input value={rule.name} placeholder="optional" onChange={(e) => setRule({ ...rule, name: e.target.value })} /></label>
           <label>When<select value={rule.metric} onChange={(e) => setRule({ ...rule, metric: e.target.value })}>

@@ -146,15 +146,22 @@ def suggest(df: pd.DataFrame, types: dict[str, str]) -> dict:
     def pick(pattern: str, pool: list[str]) -> str | None:
         return next((c for c in pool if re.search(pattern, c, re.I)), None)
 
-    measure = pick(r"revenue|sales|amount|total|value|income", plain) or (plain[0] if plain else None)
-    best_date = max(dates, key=lambda c: df[c].notna().sum(), default=None)
-    segment = min(cats, key=lambda c: abs(df[c].nunique() - 6), default=None) if cats else None
+    # port operations first: throughput, then calls, then money
+    measure = (pick(r"total.*teu|teu.*total", plain) or pick(r"\bteus?\b", plain)
+               or pick(r"throughput|tonn|tons?\b|cargo|\bmt\b", plain) or pick(r"calls|vessels", plain)
+               or pick(r"moves|lifts", plain) or pick(r"revenue|income|charges|amount|total|value", plain)
+               or (plain[0] if plain else None))
+    best_date = (pick(r"\bata\b|arriv", dates) or pick(r"\batb\b|berth", dates)
+                 or max(dates, key=lambda c: df[c].notna().sum(), default=None))
+    segment = pick(r"\bport\b|harbou?r", cats) or pick(r"terminal", cats) or pick(r"(vessel|ship).*type", cats) \
+        or pick(r"berth|commodit|cargo", cats) \
+        or (min(cats, key=lambda c: abs(df[c].nunique() - 6), default=None) if cats else None)
     return {
         "date_col": best_date,
         "measure": measure,
         "segment_col": segment,
-        "cost_col": pick(r"cost|cogs|expense", [c for c in plain if c != measure]),
-        "driver_col": pick(r"price|spend|marketing|discount|ads", [c for c in plain if c != measure]),
+        "cost_col": pick(r"cost|expense|opex", [c for c in plain if c != measure]),
+        "driver_col": pick(r"tariff|rate|price|calls|vessels|crane.*h", [c for c in plain if c != measure]),
         "target_col": next((c for c in nums if TARGET_NAME.search(c)), None),
     }
 

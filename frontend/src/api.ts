@@ -94,9 +94,25 @@ async function req<T>(path: string, init?: RequestInit): Promise<T> {
 const post = <T,>(path: string, body: unknown) =>
   req<T>(path, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) })
 
+export interface PortKpi {
+  key: string; label: string; unit: string; up_good: boolean | null; value: number; last: number | null
+  last_label: string | null; change: number | null; yoy: number | null; spark: (number | null)[]
+}
+export type PortValues = Partial<Record<string, number>>
+export interface PortBreakdown { by: string; label: string; column: string | null; sort: string | null; count: number; rows: (PortValues & { name: string; share?: number | null })[] }
+export interface PortRoleOption { label: string; kind: string; multi: boolean; columns: string[] }
+export interface PortResult {
+  roles: Record<string, string | string[]>; detected: Record<string, string | string[]>; berths: number | null
+  role_options: Record<string, PortRoleOption>; kpis: PortKpi[]; labels: string[]; series: Record<string, (number | null)[]>
+  breakdowns: PortBreakdown[]; split: { measure: string; import: number | null; export: number | null }[]
+  rows: number; per_call: boolean; insights: Insight[]; notes: string[]
+}
+export interface PortRequest { filters: Config['filters']; period: Period; roles: Record<string, string | string[] | null>; berths: number | null; cleaning: Config['cleaning'] }
+
 export interface AuthStatus { required: boolean; authenticated: boolean; configured: boolean }
 
 export const api = {
+  port: (id: string, body: PortRequest) => post<PortResult>(`/api/datasets/${id}/port`, body),
   authStatus: () => req<AuthStatus>('/api/auth/status'),
   login: (password: string) => post<{ ok: boolean }>('/api/auth/login', { password }),
   logout: () => post<{ ok: boolean }>('/api/auth/logout', {}),

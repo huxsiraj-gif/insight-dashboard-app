@@ -1,7 +1,15 @@
-# Insight Dashboard
+# MPL Port Insights
 
-Upload Excel or CSV files and get statistics, forecasts, target tracking, what-if scenarios and
-plain-language answers about your data.
+Port operations statistics for Maldives Ports Limited. Upload port statistics workbooks (vessel calls,
+cargo throughput, equipment and yard, revenue) and get port KPIs, traffic forecasts, performance
+targets, capacity scenarios and plain-language answers about port operations.
+
+**Port KPIs** (the *Port operations* tab), worked out from the column names and adjustable under
+*Column roles*: vessel calls, TEU and container throughput, cargo tonnes, average turnaround, waiting
+time at anchorage (ATA to ATB), time at berth (ATB to ATD), berth occupancy, crane productivity
+(moves per crane hour), dwell days, revenue, revenue per TEU/tonne, TEU and tonnes per call, with
+breakdowns by port, terminal, berth, vessel type, commodity and import/export. Works with one row per
+vessel call or with monthly summary sheets.
 
 **Live app:** https://insight-dashboard-sg.onrender.com (password protected; hosted on Render in Singapore)
 

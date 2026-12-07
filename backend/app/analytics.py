@@ -447,7 +447,7 @@ def insights(ctx: dict) -> list[dict]:
                 f"Forecast {'beats' if o['gap'] >= 0 else 'misses'} the target for the forecast horizon by {abs(o['gap']):,.0f} ({o['attainment']:.0%}).")
     c = ctx.get("top_corr")
     if c:
-        add("info", f"Strongest relationship: {c[0]} and {c[1]} (r = {c[2]:+.2f}).")
+        add("info", f"Strongest relationship between port measures: {c[0]} and {c[1]} (r = {c[2]:+.2f}).")
     if ctx.get("outliers"):
-        add("warn", f"{ctx['outliers']} rows have outlier {m} values (outside 1.5×IQR).")
+        add("warn", f"{ctx['outliers']} records have outlier {m} values (outside 1.5×IQR).")
     return out

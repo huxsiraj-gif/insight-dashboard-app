@@ -13,14 +13,14 @@ export function ConfigPanel({ detail, cfg, set }: Props) {
   return (
     <>
       <section>
-        <h3>Measure</h3>
-        <label>Value
+        <h3>Port KPI</h3>
+        <label>Operational measure (TEU, tonnes, calls…)
           <select value={cfg.measure} onChange={(e) => up({ measure: e.target.value })}>
             {nums.map((c) => <option key={c}>{c}</option>)}
           </select>
         </label>
         <div className="grid2">
-          <label>Aggregate
+          <label>Summarise as
             <select value={cfg.agg} onChange={(e) => up({ agg: e.target.value as Config['agg'] })}>
               {['sum', 'mean', 'median', 'count', 'min', 'max'].map((a) => <option key={a}>{a}</option>)}
             </select>
@@ -31,13 +31,13 @@ export function ConfigPanel({ detail, cfg, set }: Props) {
             </select>
           </label>
         </div>
-        <label>Date column
+        <label>Date (arrival, berthing, month…)
           <select value={cfg.date_col ?? ''} onChange={(e) => up({ date_col: e.target.value || null })}>
             <option value="">None</option>
             {dates.map((c) => <option key={c}>{c}</option>)}
           </select>
         </label>
-        <label>Break down by
+        <label>Compare by (port, berth, vessel type…)
           <select value={cfg.segment_col ?? ''} onChange={(e) => up({ segment_col: e.target.value || null })}>
             <option value="">None</option>
             {cats.map((c) => <option key={c}>{c}</option>)}
@@ -46,7 +46,7 @@ export function ConfigPanel({ detail, cfg, set }: Props) {
       </section>
 
       <section>
-        <h3>Forecast</h3>
+        <h3>Traffic forecast</h3>
         <div className="grid2">
           <label>Periods ahead
             <input type="number" min={1} max={60} value={cfg.horizon}
@@ -64,13 +64,13 @@ export function ConfigPanel({ detail, cfg, set }: Props) {
       </section>
 
       <section>
-        <h3>Target</h3>
+        <h3>Performance target</h3>
         <label>Compare against
           <select value={cfg.target.mode} onChange={(e) => upT({ mode: e.target.value as Config['target']['mode'] })}>
-            <option value="none">No target</option>
-            <option value="yoy">Last year + growth</option>
-            <option value="flat">Fixed value per period</option>
-            <option value="column" disabled={!nums.length}>Target column</option>
+            <option value="none">No performance target</option>
+            <option value="yoy">Last year's traffic + growth</option>
+            <option value="flat">Fixed target per period (e.g. budget TEU)</option>
+            <option value="column" disabled={!nums.length}>Target / budget column</option>
           </select>
         </label>
         {cfg.target.mode === 'yoy' && (
@@ -95,7 +95,7 @@ export function ConfigPanel({ detail, cfg, set }: Props) {
       </section>
 
       <section>
-        <h3>Filters</h3>
+        <h3>Filters (port, berth, vessel type, cargo…)</h3>
         {cats.length === 0 && <span className="muted small">No category columns</span>}
         {cats.map((c) => {
           const info = detail.columns_info.find((x) => x.name === c)
@@ -118,17 +118,17 @@ export function ConfigPanel({ detail, cfg, set }: Props) {
           )
         })}
         <label className="row"><input type="checkbox" checked={cfg.exclude_outliers}
-          onChange={(e) => up({ exclude_outliers: e.target.checked })} />Exclude outlier rows</label>
+          onChange={(e) => up({ exclude_outliers: e.target.checked })} />Exclude outlier records</label>
       </section>
 
       <section>
-        <h3>Cleaning</h3>
+        <h3>Data cleaning</h3>
         <label>Missing numbers
           <select value={cfg.cleaning.missing} onChange={(e) => upC({ missing: e.target.value as Config['cleaning']['missing'] })}>
             <option value="keep">Leave blank</option>
             <option value="zero">Fill with 0</option>
             <option value="prev">Copy previous row</option>
-            <option value="drop">Drop rows missing date/measure</option>
+            <option value="drop">Drop records missing date/KPI</option>
           </select>
         </label>
         <label className="row"><input type="checkbox" checked={cfg.cleaning.drop_duplicates}

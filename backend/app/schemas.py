@@ -96,3 +96,11 @@ class SheetChoice(BaseModel):
 
 class CommitRequest(BaseModel):
     sheets: list[SheetChoice]
+
+
+class PortRequest(BaseModel):
+    filters: dict[str, list[str]] = {}
+    period: Period = "month"
+    roles: dict[str, str | list[str] | None] = {}
+    berths: int | None = Field(None, ge=1, le=200)
+    cleaning: Cleaning = Cleaning()

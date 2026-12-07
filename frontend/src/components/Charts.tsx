@@ -8,7 +8,7 @@ import { C, SERIES, fmt, pct, share } from '../format'
 type TipItem = { name?: string | number; value?: unknown; color?: string; dataKey?: unknown; payload?: Record<string, unknown> }
 type TipProps = { active?: boolean; payload?: readonly TipItem[]; label?: unknown }
 
-function Tip({ active, payload, label, format = fmt }: TipProps & { format?: (v: number) => string }) {
+export function Tip({ active, payload, label, format = fmt }: TipProps & { format?: (v: number) => string }) {
   if (!active || !payload?.length) return null
   const seen = new Set<string>()
   return (
@@ -25,8 +25,8 @@ function Tip({ active, payload, label, format = fmt }: TipProps & { format?: (v:
   )
 }
 
-const axis = { tickLine: false, axisLine: false, tick: { fontSize: 11 } } as const
-const yAxis = { ...axis, width: 56, tickFormatter: (v: number) => fmt(v) }
+export const axis = { tickLine: false, axisLine: false, tick: { fontSize: 11 } } as const
+export const yAxis = { ...axis, width: 56, tickFormatter: (v: number) => fmt(v) }
 
 export function Legend({ items }: { items: [string, string, ('line' | 'dash' | 'box')?][] }) {
   return (

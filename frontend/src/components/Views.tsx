@@ -18,7 +18,7 @@ export function Kpis({ a }: { a: Analysis }) {
   const k = a.kpis, m = a.config.measure
   return (
     <div className="kpis">
-      <Kpi label={`Total ${m}`} value={fmt(k.total)} sub={`${k.rows.toLocaleString()} rows${k.first_label ? ` · ${k.first_label} – ${k.last_label}` : ''}`} />
+      <Kpi label={`Total ${m}`} value={fmt(k.total)} sub={`${k.rows.toLocaleString()} records${k.first_label ? ` · ${k.first_label} – ${k.last_label}` : ''}`} />
       {k.last_label && <Kpi label={`Latest (${k.last_label})`} value={fmt(k.last)} sub={`${pct(k.change)} vs previous`} tone={tone(k.change)} spark={k.spark} />}
       {k.yoy != null && <Kpi label="vs same period last year" value={pct(k.yoy)} tone={tone(k.yoy)} sub="year over year" />}
       {a.forecast && <Kpi label={`Forecast next ${a.config.horizon}`} value={fmt(k.forecast_total)}
@@ -33,7 +33,7 @@ export function Kpis({ a }: { a: Analysis }) {
 export function Insights({ a }: { a: Analysis }) {
   return (
     <div className="card">
-      <header><h2>Insights</h2><span className="muted small">generated from the current view</span></header>
+      <header><h2>Operational insights</h2><span className="muted small">generated from the current view</span></header>
       <ul className="insights">
         {a.insights.map((i, n) => <li key={n}><span className={`dot ${i.kind}`} />{i.text}</li>)}
         {a.alerts.filter((x) => x.fired).map((x) => (
@@ -65,7 +65,7 @@ export function Overview({ a }: { a: Analysis }) {
           <div className="card"><header><h2>By {a.breakdown.column}</h2><span className="muted small">{a.breakdown.count} values</span></header>
             <BreakdownChart b={a.breakdown} /></div>
           {a.breakdown.rows[0]?.share != null && (
-            <div className="card"><header><h2>Pareto</h2><span className="muted small">share and cumulative share</span></header>
+            <div className="card"><header><h2>Traffic concentration (Pareto)</h2><span className="muted small">share and cumulative share</span></header>
               <Pareto b={a.breakdown} /></div>
           )}
           {a.breakdown.trend.length > 1 && (
@@ -88,7 +88,7 @@ export function Overview({ a }: { a: Analysis }) {
 }
 
 export function ForecastView({ a }: { a: Analysis }) {
-  if (!a.forecast) return <div className="card muted">A forecast needs a date column and at least 3 periods of data.</div>
+  if (!a.forecast) return <div className="card muted">A traffic forecast needs a date column and at least 3 periods of port data.</div>
   const f = a.forecast
   return (
     <>
@@ -112,7 +112,7 @@ export function ForecastView({ a }: { a: Analysis }) {
           {!Object.keys(f.scores).length && <p className="muted small">Too little history to compare models.</p>}
         </div>
         <div className="card">
-          <header><h2>Forecast table</h2><span className="muted small">total {fmt(f.total)}</span></header>
+          <header><h2>Traffic forecast table</h2><span className="muted small">total {fmt(f.total)}</span></header>
           <div className="scroll"><table>
             <thead><tr><th>Period</th><th>Forecast</th><th>Low</th><th>High</th></tr></thead>
             <tbody>{f.table.map((r) => <tr key={r.period}><td>{r.period}</td><td>{fmt(r.forecast, false)}</td>
@@ -126,7 +126,7 @@ export function ForecastView({ a }: { a: Analysis }) {
 
 export function TargetsView({ a }: { a: Analysis }) {
   const t = a.targets
-  if (!t) return <div className="card muted">Choose a target in the sidebar (last year + growth, a fixed value, or a target column) to compare against actuals.</div>
+  if (!t) return <div className="card muted">Choose a performance target in the sidebar (last year's traffic + growth, a fixed target such as budget TEU, or a target column) to compare against actual port performance.</div>
   return (
     <>
       <div className="kpis">
