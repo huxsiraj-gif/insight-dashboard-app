@@ -4,6 +4,7 @@ import { ImportDialog } from './components/ImportDialog'
 import { AskView, DataView, HistoryView, StatsView } from './components/Panels'
 import { ForecastView, Overview, TargetsView } from './components/Views'
 import { WhatIfView } from './components/WhatIfView'
+import { OurPorts } from './components/OurPorts'
 import { PortView, Skeleton, loadPort, portKey, type PortSettings } from './components/PortView'
 import { SettingsView } from './components/Settings'
 import { Icon } from './components/Icon'
@@ -13,7 +14,7 @@ import { TABS, TABS_FOR_KEYS, type Tab } from './pages'
 import { ago, resolvedMode, toast, usePrefs, type Prefs } from './prefs'
 
 const ICONS: Record<Tab, string> = {
-  'Port operations': 'ship', 'Traffic & throughput': 'bars', 'Traffic forecast': 'trend', 'Performance targets': 'target',
+  'Port operations': 'ship', 'Our ports': 'anchor', 'Traffic & throughput': 'bars', 'Traffic forecast': 'trend', 'Performance targets': 'target',
   'Capacity scenarios': 'sliders', 'Operational statistics': 'stats', 'Port data': 'table', 'Ask Claude': 'chat',
   'Snapshots & alerts': 'bell', Settings: 'gear', Help: 'help',
 }
@@ -82,7 +83,7 @@ function Login({ onDone }: { onDone: () => void }) {
     try { await api.login(pw); onDone() } catch (x) { setErr((x as Error).message) } finally { setBusy(false) }
   }
   return (
-    <div className="login">
+    <div className="login photo-bg">
       <form className="login-card" onSubmit={submit}>
         <img src="/favicon.svg" alt="" width={44} height={44} />
         <h1>MPL Port Insights</h1>
@@ -188,7 +189,7 @@ function Dashboard({ canLogout, onLogout }: { canLogout: boolean; onLogout: () =
     catch (e) { toast((e as Error).message, 'bad') }
   }
   const filters = cfg ? Object.entries(cfg.filters).filter(([, v]) => v.length) : []
-  const dataPage = tab !== 'Settings' && tab !== 'Help'
+  const dataPage = tab !== 'Settings' && tab !== 'Help' && tab !== 'Our ports'
   const loading = datasets === null
 
   return (
@@ -242,7 +243,9 @@ function Dashboard({ canLogout, onLogout }: { canLogout: boolean; onLogout: () =
           <SettingsView datasets={datasets ?? []} id={id} setId={setId} detail={detail} cfg={cfg} setCfg={setCfg} ps={ps} setPs={setPs}
             db={db} onFiles={upload} onSample={() => { setBusy(true); api.sample().then(onCreated).catch((e: Error) => toast(e.message, 'bad')).finally(() => setBusy(false)) }}
             onDelete={remove} busy={busy} prefs={prefs} setPrefs={setPrefs} canLogout={canLogout} onLogout={onLogout} />
-        ) : tab === 'Help' ? <HelpView /> : loading || (id && (!cfg || !detail || !ps)) ? <Skeleton /> : !id ? (
+        ) : tab === 'Help' ? <HelpView />
+        : tab === 'Our ports' ? <OurPorts id={id} cfg={cfg} ps={ps} setCfg={setCfg} openPortOps={() => go('Port operations')} openSettings={() => go('Settings')} />
+        : loading || (id && (!cfg || !detail || !ps)) ? <Skeleton /> : !id ? (
           <div className="empty card">
             <img src="/favicon.svg" alt="" width={56} height={56} />
             <h2>{datasets?.length ? 'Choose a port data table' : 'No port data yet'}</h2>

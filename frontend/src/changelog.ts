@@ -1,5 +1,11 @@
 // What's new, newest first. Shown in Settings → About.
 export const CHANGELOG: { version: string; date: string; items: string[] }[] = [
+  { version: '2.1.0', date: '2026-12-07', items: [
+    'New “Our ports” page: MPL’s ports and terminals on a clickable map, with photos, facts and services from port.mv.',
+    'Each port shows your own figures (calls, TEU, tonnes, share) and opens Port operations filtered to it.',
+    'Share-by-port bars, a milestones timeline and a photo gallery.',
+    'The app opens with its own start screen while the server wakes up.',
+  ] },
   {
     version: '2.0.0', date: '2026-12-07', items: [
       'New app layout with a navigation bar, Settings and Help pages.',
