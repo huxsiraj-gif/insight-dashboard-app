@@ -183,7 +183,7 @@ const GROUP: Record<string, [string, string, string]> = {   // kind -> label, cs
   'Main port': ['Main port · gateway', 'gateway', 'Malé Commercial Harbour'],
   Terminal: ['Hulhumalé Terminal', 'feeder', 'next to MCH'],
   'Regional port': ['Regional ports', 'feeder', 'Kulhudhuffushi Port, Hithadhoo Port'],
-  'Local harbour': ['Local harbours (not ports)', 'harbour', 'North Harbour, Jetty Harbour'],
+  'Local harbour': ['Local harbours (not ports)', 'harbour', 'North Harbour, T-Jetty Harbour'],
   'Port under development': ['Under development', 'dev', 'Thilafushi'],
   Other: ['Not matched', 'other', ''],
 }

@@ -5,7 +5,7 @@ export const CHANGELOG: { version: string; date: string; items: string[] }[] = [
     'The “Cargo flow” column takes Transfer from MCH, Transit from MCH, Direct call or International; cargo moved on from MCH is not counted twice.',
   ] },
   { version: '2.3.0', date: '2026-12-07', items: [
-    'Analysis follows MPL’s structure: the main port (MCH), the two regional ports (Kulhudhuffushi, Hithadhoo), Hulhumalé Terminal, the local harbours (North Harbour, Jetty Harbour) and Thilafushi, a port under development.',
+    'Analysis follows MPL’s structure: the main port (MCH), the two regional ports (Kulhudhuffushi, Hithadhoo), Hulhumalé Terminal, the local harbours (North Harbour, T-Jetty Harbour) and Thilafushi, a port under development.',
     'New “Port type” breakdown and an “MPL structure” card on Port operations.',
     'Regional ports are treated as mostly receiving transit cargo relayed from MCH, plus a few direct calls; a “Cargo flow” column (Transit from MCH / Direct call) splits the two so transit cargo is not counted twice.',
     'Uploading asks which port, terminal or harbour a sheet is for (suggested from the file name), so files can be sent one port at a time into the same table.',

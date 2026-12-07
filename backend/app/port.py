@@ -111,7 +111,7 @@ PORT_TYPES: list[tuple[str, re.Pattern]] = [
     ("Main port", re.compile(r"\bmch\b|mal[eé]'?\s*commercial|commercial\s*harbou?r|mal[eé]\s*port", re.I)),
     ("Regional port", re.compile(r"\b(kpl|hpl)\b|kulhudhu+h?f+ushi|hithadhoo|\baddu\b", re.I)),
     ("Terminal", re.compile(r"\bhmt\b|hulhumal[eé]", re.I)),
-    ("Local harbour", re.compile(r"\b(mnh|mswh)\b|north\s*harbou?r|jetty\s*harbou?r|south\s*-?\s*west", re.I)),
+    ("Local harbour", re.compile(r"\b(mnh|mswh)\b|north\s*harbou?r|\bt\s*-?\s*jetty|jetty\s*harbou?r|south\s*-?\s*west", re.I)),
     ("Port under development", re.compile(r"thilafushi|\btlf\b", re.I)),
 ]
 PORT_TYPE_ORDER = [t for t, _ in PORT_TYPES] + ["Other"]
@@ -128,7 +128,7 @@ FACILITIES: list[tuple[str, re.Pattern]] = [
     ("Kulhudhuffushi Port", re.compile(r"\bkpl\b|kulhudhu+h?f+ushi", re.I)),
     ("Hithadhoo Port", re.compile(r"\bhpl\b|hithadhoo|\baddu\b", re.I)),
     ("North Harbour", re.compile(r"\bmnh\b|north\s*harbou?r", re.I)),
-    ("Jetty Harbour", re.compile(r"\bmswh\b|jetty\s*harbou?r|south\s*-?\s*west\s*harbou?r", re.I)),
+    ("T-Jetty Harbour", re.compile(r"\bmswh\b|\bt\s*-?\s*jetty|jetty\s*harbou?r|south\s*-?\s*west\s*harbou?r", re.I)),
     ("Thilafushi Port", re.compile(r"thilafushi|\btlf\b", re.I)),
 ]
 

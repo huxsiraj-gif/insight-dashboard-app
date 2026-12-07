@@ -68,7 +68,7 @@ equip = pd.DataFrame(equip)
 guide = [
     ("MPL Port Insights: upload template", ""),
     ("", ""),
-    ("Ports", "MPL runs three ports: the main port of the Maldives, Malé Commercial Harbour, and two regional ports, Kulhudhuffushi (north) and Hithadhoo (Addu). It also runs Hulhumalé Terminal and two local harbours, which are not ports: North Harbour and Jetty Harbour. Thilafushi is a port still being developed. Because MCH has limited space, containers are transferred from MCH to Hulhumalé Terminal (next to MCH) to be cleared there; the regional ports mostly receive transit cargo relayed from MCH. Both also get a few direct calls."),
+    ("Ports", "MPL runs three ports: the main port of the Maldives, Malé Commercial Harbour, and two regional ports, Kulhudhuffushi (north) and Hithadhoo (Addu). It also runs Hulhumalé Terminal and two local harbours, which are not ports: North Harbour and T-Jetty Harbour (Malé South West Harbour). Thilafushi is a port still being developed. Because MCH has limited space, containers are transferred from MCH to Hulhumalé Terminal (next to MCH) to be cleared there; the regional ports mostly receive transit cargo relayed from MCH. Both also get a few direct calls."),
     ("How to use", "Keep the column names in row 1 as they are. Replace the example rows with your own figures. Leave a cell empty when a value is not known."),
     ("", "Each sheet becomes its own table when you upload the file. Fill in the sheets you have; delete the ones you don't need."),
     ("Partial data", "Use only the columns you have: delete the others or leave them empty. A port with no figure for a measure is left out of that measure, never counted as zero."),
@@ -85,7 +85,7 @@ guide = [
     ("Column", "Meaning (format)"),
     ("Call ID", "Your reference for the call; used to recognise the same call when the file is uploaded again (text)"),
     ("Vessel name / Vessel type", "Name of the ship; type such as Container, General cargo, Tanker, Bulk (text)"),
-    ("Port", "Where it happened: Malé Commercial Harbour, Hithadhoo Port, Kulhudhuffushi Port, Hulhumalé Terminal, North Harbour or Jetty Harbour. Use the same spelling every time."),
+    ("Port", "Where it happened: Malé Commercial Harbour, Hithadhoo Port, Kulhudhuffushi Port, Hulhumalé Terminal, North Harbour or T-Jetty Harbour. Use the same spelling every time."),
     ("Cargo flow", "International (cargo arriving from abroad at Malé Commercial Harbour), Transfer from MCH (containers moved from MCH to Hulhumalé Terminal and cleared there), Transit from MCH (cargo relayed from MCH to a regional port) or Direct call (a ship from abroad calling at Hulhumalé Terminal or a regional port). Keeps cargo moved on from MCH from being counted twice (text)"),
     ("Berth", "Berth, wharf or quay used (text)"),
     ("ATA", "Actual time of arrival at anchorage or port limits (date and time, e.g. 2026-01-03 06:30)"),

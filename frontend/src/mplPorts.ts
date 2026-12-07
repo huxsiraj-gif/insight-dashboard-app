@@ -52,13 +52,13 @@ export const FACILITIES: Facility[] = [
     match: /\b(mnh|north\s*harbou?r)\b/i,
   },
   {
-    id: 'mswh', name: 'Jetty Harbour', short: 'MSWH', region: 'Greater Malé', kind: 'Local harbour', lat: 4.171, lon: 73.502,
+    id: 'mswh', name: 'T-Jetty Harbour', short: 'T-Jetty', region: 'Greater Malé', kind: 'Local harbour', lat: 4.171, lon: 73.502,
     since: '2015', photo: '/ports/mswh.webp',
     role: 'Local harbour (not a port) · also called Malé South West Harbour',
     text: 'Transferred to MPL on 12 March 2015. Developed from basic facilities to provide water and electricity, a waiting area with a prayer room, and an optimised quay wall.',
     facts: [['Transferred to MPL', '12 Mar 2015'], ['Utilities', 'Water and electricity']],
     services: ['Domestic berthing', 'Water', 'Electricity'],
-    match: /\b(mswh|south\s*-?\s*west|jetty\s*harbou?r)\b/i,
+    match: /\b(mswh|south\s*-?\s*west|t\s*-?\s*jetty|jetty\s*harbou?r)\b/i,
   },
   {
     id: 'kpl', name: 'Kulhudhuffushi Port', short: 'KPL', region: 'North', kind: 'Regional port', lat: 6.615, lon: 73.066,
@@ -100,7 +100,7 @@ export const HISTORY: [string, string][] = [
   ['2008', 'Corporatised as Maldives Ports Limited, 100% government owned (31 July).'],
   ['2009', 'Hithadhoo Port opens in Addu.'],
   ['2013', 'Hulhumalé Terminal begins operation.'],
-  ['2015', 'Jetty Harbour (Malé South West Harbour) transferred to MPL.'],
+  ['2015', 'T-Jetty Harbour (Malé South West Harbour) transferred to MPL.'],
   ['2026', 'First container vessel berths at Thilafushi Cargo Terminal.'],
 ]
 
@@ -113,7 +113,7 @@ export const GALLERY: [string, string][] = [
   ['/ports/kpl.webp', 'Kulhudhuffushi Port'],
   ['/ports/hpl.webp', 'Hithadhoo Port'],
   ['/ports/mnh.webp', 'North Harbour'],
-  ['/ports/mswh.webp', 'Jetty Harbour'],
+  ['/ports/mswh.webp', 'T-Jetty Harbour'],
 ]
 
 // a schematic outline of the atoll chain (centre lat, lon, radius-lat, radius-lon)

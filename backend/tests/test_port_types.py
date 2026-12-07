@@ -16,7 +16,9 @@ def test_port_type_names():
     assert port.port_type("Hithadhoo Port") == "Regional port"
     assert port.port_type("Hulhumalé Terminal") == "Terminal"
     assert port.port_type("North Harbour") == "Local harbour"
-    assert port.port_type("Jetty Harbour") == "Local harbour"
+    assert port.port_type("T-Jetty Harbour") == "Local harbour"
+    assert port.port_type("TJetty") == "Local harbour"
+    assert port.facility_from_name("Calls", "tjetty nov 2026") == "T-Jetty Harbour"
     assert port.port_type("Thilafushi Port") == "Port under development"
     assert port.port_type("Somewhere else") == "Other"
     assert port.port_type(None) is None
