@@ -54,7 +54,7 @@ export const FACILITIES: Facility[] = [
   {
     id: 'mswh', name: 'Jetty Harbour', short: 'MSWH', region: 'Greater Malé', kind: 'Local harbour', lat: 4.171, lon: 73.502,
     since: '2015', photo: '/ports/mswh.webp',
-    role: 'Local harbour (not a port) · Malé South West Harbour on port.mv',
+    role: 'Local harbour (not a port) · also called Malé South West Harbour',
     text: 'Transferred to MPL on 12 March 2015. Developed from basic facilities to provide water and electricity, a waiting area with a prayer room, and an optimised quay wall.',
     facts: [['Transferred to MPL', '12 Mar 2015'], ['Utilities', 'Water and electricity']],
     services: ['Domestic berthing', 'Water', 'Electricity'],
