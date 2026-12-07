@@ -74,6 +74,9 @@ export function SettingsView(p: Props) {
             {p.detail.rows.toLocaleString()} records · {p.detail.columns} columns · updated {ago(p.detail.updated)}</p>}
           {canEdit ? <>
             <UploadDrop onFiles={p.onFiles} busy={p.busy} />
+            <p className="small muted" style={{ margin: 0 }}>Not sure how to lay out the sheet?{' '}
+              <a href="/templates/mpl-port-data-template.xlsx" download>Download the MPL port data template (Excel)</a>: vessel calls,
+              monthly summary and equipment &amp; yard sheets with the column names the app recognises.</p>
             <button className="ghost" style={{ alignSelf: 'flex-start' }} onClick={p.onSample} disabled={p.busy}>Add sample port data (made-up figures)</button>
           </> : <div className="note">You have <b>Viewer</b> access: you can look at every page and export reports. Uploading,
             importing and deleting port data need Editor access; ask an administrator.</div>}

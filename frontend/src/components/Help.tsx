@@ -21,7 +21,7 @@ export function HelpView() {
       <div className="card">
         <header><h2>Getting started</h2></header>
         <ol style={{ margin: 0, paddingLeft: 20, display: 'flex', flexDirection: 'column', gap: 6 }}>
-          <li>Open <b>Settings → Port data</b> and upload your port statistics workbook (Excel or CSV).</li>
+          <li>Download the <a href="/templates/mpl-port-data-template.xlsx" download>port data template</a>, fill in your figures, then open <b>Settings → Port data</b> and upload it (Excel or CSV).</li>
           <li>Review each sheet in the import window and click <b>Import to database</b>. Each sheet becomes a table, with columns from its first row.</li>
           <li>Open <b>Port operations</b>. If a KPI is missing, check <b>Settings → Column roles</b> and tell the app which column holds it.</li>
           <li>Next month, upload the updated workbook again: only new and changed rows are written, and the history stays.</li>
