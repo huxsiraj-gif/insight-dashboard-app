@@ -1,0 +1,19 @@
+# Render Blueprint: New -> Blueprint -> pick this repository.
+# Render asks for the values marked sync: false when you create the service.
+services:
+  - type: web
+    name: insight-dashboard
+    runtime: docker
+    plan: free
+    healthCheckPath: /api/health
+    envVars:
+      - key: APP_PASSWORD          # the password people type to open the app
+        sync: false
+      - key: DATABASE_URL          # Supabase connection string (Connect -> Session pooler)
+        sync: false
+      - key: DB_SCHEMA
+        value: insight
+      - key: SECRET_KEY            # signs login cookies
+        generateValue: true
+      - key: ANTHROPIC_API_KEY     # optional, for the Ask Claude tab
+        sync: false

@@ -83,6 +83,7 @@ export interface SavedItem<T = unknown> { id: string; name: string; payload: T; 
 
 async function req<T>(path: string, init?: RequestInit): Promise<T> {
   const r = await fetch(path, init)
+  if (r.status === 401 && !path.startsWith('/api/auth/')) window.dispatchEvent(new Event('insight:unauthorized'))
   if (!r.ok) {
     let msg = r.statusText
     try { const j = await r.json(); msg = typeof j.detail === 'string' ? j.detail : JSON.stringify(j.detail) } catch { /* not JSON */ }
@@ -93,7 +94,12 @@ async function req<T>(path: string, init?: RequestInit): Promise<T> {
 const post = <T,>(path: string, body: unknown) =>
   req<T>(path, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) })
 
+export interface AuthStatus { required: boolean; authenticated: boolean; configured: boolean }
+
 export const api = {
+  authStatus: () => req<AuthStatus>('/api/auth/status'),
+  login: (password: string) => post<{ ok: boolean }>('/api/auth/login', { password }),
+  logout: () => post<{ ok: boolean }>('/api/auth/logout', {}),
   list: () => req<Dataset[]>('/api/datasets'),
   get: (id: string) => req<DatasetDetail>(`/api/datasets/${id}`),
   database: () => req<{ dialect: string; database: string; host: string | null }>('/api/database'),
@@ -121,6 +127,7 @@ export const api = {
   deleteItem: (itemId: string) => req(`/api/items/${itemId}`, { method: 'DELETE' }),
   async download(id: string, kind: 'xlsx' | 'csv', c: Config) {
     const r = await fetch(`/api/datasets/${id}/export.${kind}`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(c) })
+    if (r.status === 401) window.dispatchEvent(new Event('insight:unauthorized'))
     if (!r.ok) throw new Error('Export failed')
     const url = URL.createObjectURL(await r.blob())
     const a = Object.assign(document.createElement('a'), { href: url, download: kind === 'xlsx' ? 'insight-report.xlsx' : 'cleaned-data.csv' })

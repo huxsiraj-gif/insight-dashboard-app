@@ -7,13 +7,13 @@ from pathlib import Path
 
 import anthropic
 import pandas as pd
-from fastapi import FastAPI, File, Form, HTTPException, Query, UploadFile
+from fastapi import FastAPI, File, Form, HTTPException, Query, Request, UploadFile
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import FileResponse, Response
+from fastapi.responses import FileResponse, JSONResponse, Response
 from fastapi.staticfiles import StaticFiles
 
 from . import ask as ask_mod
-from . import importer, service, storage
+from . import auth, importer, service, storage
 from .parsing import convert, records, suggest
 from .report import xlsx_report
 from .sample import sample_sales
@@ -26,8 +26,22 @@ app = FastAPI(title="Insight Dashboard API", version="1.0.0")
 app.add_middleware(
     CORSMiddleware,
     allow_origins=os.environ.get("CORS_ORIGINS", "http://localhost:5173").split(","),
-    allow_methods=["*"], allow_headers=["*"],
+    allow_methods=["*"], allow_headers=["*"], allow_credentials=True,
 )
+
+OPEN_PATHS = {"/api/health", "/api/auth/status", "/api/auth/login", "/api/auth/logout"}
+
+
+@app.middleware("http")
+async def require_login(request: Request, call_next):
+    """Every /api route except health and login needs the session cookie when APP_PASSWORD is set."""
+    path = request.url.path
+    if path.startswith("/api/") and path not in OPEN_PATHS and request.method != "OPTIONS":
+        if auth.must_be_configured():
+            return JSONResponse({"detail": "This server has no APP_PASSWORD set, so it stays locked."}, 503)
+        if not auth.authenticated(request):
+            return JSONResponse({"detail": "Login required"}, 401)
+    return await call_next(request)
 
 
 def _meta_or_404(ds_id: str) -> dict:
@@ -65,6 +79,24 @@ def _describe(meta: dict) -> dict:
 
 @app.get("/api/health")
 def health():
+    return {"ok": True}
+
+
+@app.get("/api/auth/status")
+def auth_status(request: Request):
+    return {"required": auth.required(), "authenticated": auth.authenticated(request),
+            "configured": not auth.must_be_configured()}
+
+
+@app.post("/api/auth/login")
+def auth_login(request: Request, response: Response, body: dict):
+    auth.login(request, response, str(body.get("password", "")))
+    return {"ok": True}
+
+
+@app.post("/api/auth/logout")
+def auth_logout(response: Response):
+    auth.logout(response)
     return {"ok": True}
 
 

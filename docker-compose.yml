@@ -10,6 +10,7 @@ services:
       - DB_SCHEMA=${DB_SCHEMA:-}
       # Needed only for the "Ask Claude" tab
       - ANTHROPIC_API_KEY=${ANTHROPIC_API_KEY:-}
+      - APP_PASSWORD=${APP_PASSWORD:-}
     volumes:
       - insight-data:/data
 volumes:

@@ -103,6 +103,24 @@ ant auth login   # or set ANTHROPIC_API_KEY
 
 For Docker or a server, set `ANTHROPIC_API_KEY` in the environment. `CLAUDE_MODEL` overrides the model.
 
+## Put it online (Render) with a password
+
+The app protects itself with one password when `APP_PASSWORD` is set: every page and API call
+needs a login first (health checks excepted), the session lasts 14 days in an HttpOnly cookie,
+and ten wrong attempts lock that client out for 15 minutes. On a hosting platform (Render,
+Railway, Fly) the app stays locked until `APP_PASSWORD` is set, so it can never go online open.
+
+1. Sign in at [render.com](https://render.com) with GitHub.
+2. **New → Blueprint**, choose this repository. Render reads `render.yaml`.
+3. Fill in the values it asks for:
+   - `APP_PASSWORD`: the password you want (long and unique).
+   - `DATABASE_URL`: the Supabase **Session pooler** connection string, the same as in `backend/.env`.
+   - `ANTHROPIC_API_KEY`: optional, only for the Ask Claude tab.
+4. **Apply**. The first build takes a few minutes; the app is then at `https://<name>.onrender.com`.
+
+The free plan sleeps after 15 minutes without visits, so the first visit after that takes
+about a minute to wake. Data is not affected: it lives in the database.
+
 ## Features
 
 | Tab | What it does |

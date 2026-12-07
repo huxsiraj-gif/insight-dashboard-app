@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { api, type Analysis, type Config, type Dataset, type DatasetDetail, type ImportPreview } from './api'
+import { api, type Analysis, type AuthStatus, type Config, type Dataset, type DatasetDetail, type ImportPreview } from './api'
 import { ImportDialog } from './components/ImportDialog'
 import { ConfigPanel } from './components/ConfigPanel'
 import { AskView, DataView, HistoryView, StatsView } from './components/Panels'
@@ -22,6 +22,48 @@ function defaults(d: DatasetDetail): Config {
 const cfgKey = (id: string) => `insight:cfg:${id}`
 
 export default function App() {
+  const [auth, setAuth] = useState<AuthStatus | null>(null)
+  const checkAuth = useCallback(() => api.authStatus().then(setAuth)
+    .catch(() => setAuth({ required: false, authenticated: true, configured: true })), [])
+  useEffect(() => {
+    document.documentElement.dataset.theme = localStorage.getItem('insight:theme')
+      ?? (matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light')
+    checkAuth()
+    const onLost = () => setAuth((a) => a ? { ...a, authenticated: false } : a)
+    window.addEventListener('insight:unauthorized', onLost)
+    return () => window.removeEventListener('insight:unauthorized', onLost)
+  }, [checkAuth])
+
+  if (!auth) return <div className="login"><span className="muted">Loading…</span></div>
+  if (!auth.configured) return <div className="login"><div className="login-card"><h1>Insight</h1>
+    <p className="error">This server is locked: set APP_PASSWORD in its environment settings, then restart it.</p></div></div>
+  if (auth.required && !auth.authenticated) return <Login onDone={checkAuth} />
+  return <Dashboard canLogout={auth.required} onLogout={() => api.logout().finally(checkAuth)} />
+}
+
+function Login({ onDone }: { onDone: () => void }) {
+  const [pw, setPw] = useState('')
+  const [err, setErr] = useState<string | null>(null)
+  const [busy, setBusy] = useState(false)
+  const submit = async (e: React.FormEvent) => {
+    e.preventDefault(); setBusy(true); setErr(null)
+    try { await api.login(pw); onDone() } catch (x) { setErr((x as Error).message) } finally { setBusy(false) }
+  }
+  return (
+    <div className="login">
+      <form className="login-card" onSubmit={submit}>
+        <h1>Insight</h1>
+        <p className="muted small">This dashboard is password protected.</p>
+        <label className="small" htmlFor="pw">Password</label>
+        <input id="pw" type="password" autoFocus autoComplete="current-password" value={pw} onChange={(e) => setPw(e.target.value)} />
+        {err && <div className="error">{err}</div>}
+        <button className="primary" type="submit" disabled={busy || !pw}>{busy ? 'Signing in…' : 'Sign in'}</button>
+      </form>
+    </div>
+  )
+}
+
+function Dashboard({ canLogout, onLogout }: { canLogout: boolean; onLogout: () => void }) {
   const [theme, setTheme] = useState<'light' | 'dark'>(() =>
     (localStorage.getItem('insight:theme') as 'light' | 'dark') ?? (matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light'))
   const [datasets, setDatasets] = useState<Dataset[]>([])
@@ -79,6 +121,7 @@ export default function App() {
       {pending && <ImportDialog preview={pending} datasets={datasets} onClose={() => setPending(null)} onDone={imported} />}
       <aside className="side">
         <div><h1>Insight</h1><div className="small muted">statistics · forecasts · decisions</div></div>
+        {canLogout && <button className="ghost small" onClick={onLogout}>Sign out</button>}
         <section>
           <h3>Dataset</h3>
           <select value={id ?? ''} onChange={(e) => setId(e.target.value || null)}>
