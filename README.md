@@ -3,6 +3,8 @@
 Upload Excel or CSV files and get statistics, forecasts, target tracking, what-if scenarios and
 plain-language answers about your data.
 
+**Live app:** https://insight-dashboard-sg.onrender.com (password protected; hosted on Render in Singapore)
+
 - **Frontend:** React 19 + TypeScript (Vite), charts with Recharts
 - **Backend:** Python FastAPI, pandas, statsmodels
 - **Database:** every uploaded sheet becomes a real table, in Supabase (PostgreSQL), any PostgreSQL, or a local SQLite file
@@ -115,8 +117,14 @@ Railway, Fly) the app stays locked until `APP_PASSWORD` is set, so it can never 
 3. Fill in the values it asks for:
    - `APP_PASSWORD`: the password you want (long and unique).
    - `DATABASE_URL`: the Supabase **Session pooler** connection string, the same as in `backend/.env`.
-   - `ANTHROPIC_API_KEY`: optional, only for the Ask Claude tab.
 4. **Apply**. The first build takes a few minutes; the app is then at `https://<name>.onrender.com`.
+   If the service starts locked, open it in Render -> **Environment** and fill in `APP_PASSWORD` and
+   `DATABASE_URL` there, then **Save, rebuild, and deploy**.
+5. Optional: add `ANTHROPIC_API_KEY` under **Environment** for the Ask Claude tab.
+
+The Blueprint creates the service `insight-dashboard-sg` in Render's Singapore region, the closest
+to the Supabase database in Sydney. This repository's own deployment runs at
+https://insight-dashboard-sg.onrender.com.
 
 The free plan sleeps after 15 minutes without visits, so the first visit after that takes
 about a minute to wake. Data is not affected: it lives in the database.
