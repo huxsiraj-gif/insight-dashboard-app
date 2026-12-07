@@ -1,5 +1,10 @@
 // What's new, newest first. Shown in Settings → About.
 export const CHANGELOG: { version: string; date: string; items: string[] }[] = [
+  { version: '2.4.0', date: '2026-12-07', items: [
+    'Viewers can be limited to locations: in Settings → Users, tick the ports, terminal or harbours a viewer may see (or leave “All locations”).',
+    'A limited viewer sees only rows for those locations on every page, in exports and in Ask Claude answers; snapshots, which hold figures for all locations, are hidden from them.',
+    'The account button shows a limited viewer’s locations.',
+  ] },
   { version: '2.3.1', date: '2026-12-07', items: [
     'Hulhumalé Terminal, next to MCH, is shown with its own flow: containers transferred from MCH, which has limited space, to be cleared at the terminal (not transit). The regional ports keep transit cargo relayed from MCH.',
     'The “Cargo flow” column takes Transfer from MCH, Transit from MCH, Direct call or International; cargo moved on from MCH is not counted twice.',

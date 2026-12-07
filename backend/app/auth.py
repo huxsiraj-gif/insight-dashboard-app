@@ -80,7 +80,13 @@ def has_users() -> bool:
 def public(u: dict) -> dict:
     return {"id": u["id"], "username": u["username"], "name": u["name"], "role": u["role"],
             "role_label": ROLE_LABELS.get(u["role"], u["role"]), "active": bool(u.get("active", 1)),
-            "created": u.get("created"), "last_login": u.get("last_login"), "shared": bool(u.get("shared"))}
+            "created": u.get("created"), "last_login": u.get("last_login"), "shared": bool(u.get("shared")),
+            "locations": list(u.get("locations") or [])}
+
+
+def scope(u: dict) -> list[str] | None:
+    """Viewers can be limited to some locations; everyone else sees all of them."""
+    return list(u["locations"]) if u.get("role") == "viewer" and u.get("locations") else None
 
 
 # ----------------------------------------------------------------- passwords

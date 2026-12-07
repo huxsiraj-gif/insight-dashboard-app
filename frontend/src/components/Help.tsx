@@ -44,7 +44,7 @@ export function HelpView() {
         <dl className="about">
           <dt><b>Administrator</b></dt><dd>Everything, plus Settings → Users: add people, change roles, reset passwords, disable or delete accounts.</dd>
           <dt><b>Editor</b></dt><dd>Uploads and imports port data, deletes tables, saves snapshots and alerts.</dd>
-          <dt><b>Viewer</b></dt><dd>Sees every page, exports reports and asks questions, but changes nothing.</dd>
+          <dt><b>Viewer</b></dt><dd>Sees every page, exports reports and asks questions, but changes nothing. An administrator can limit a viewer to some locations (for example only Kulhudhuffushi Port): every page, export and answer then uses only those rows.</dd>
         </dl>
         <p className="small muted" style={{ margin: 0 }}>Change your own password in Settings → My account. Resetting someone’s password or
           disabling them signs them out on every device.</p>

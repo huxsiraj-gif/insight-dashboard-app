@@ -143,6 +143,20 @@ def facility_from_name(*names: str) -> str | None:
     return None
 
 
+FACILITY_NAMES = [n for n, _ in FACILITIES]
+
+
+def scope_rows(df: pd.DataFrame, allowed: list[str]) -> pd.DataFrame:
+    """Only the rows for the given locations. A table with no port column shows nothing."""
+    cols = [c for c in df.columns if has_port_column([str(c)])]
+    if not cols:
+        return df.iloc[0:0]
+    col = sorted(cols, key=lambda c: 0 if re.fullmatch(r"\s*port\s*", str(c), re.I) else 1)[0]
+    vals = df[col].astype("string")
+    where = {v: facility_from_name(v) for v in vals.dropna().unique()}
+    return df[vals.map(where).isin(allowed)]
+
+
 def has_port_column(headers: list[str]) -> bool:
     return any(re.search(ROLES["port"][2] + "|" + ROLES["terminal"][2], h, re.I) for h in headers)
 

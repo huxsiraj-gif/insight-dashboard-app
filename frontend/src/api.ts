@@ -140,6 +140,7 @@ export type Role = 'admin' | 'editor' | 'viewer'
 export interface User {
   id: string; username: string; name: string; role: Role; role_label: string; active: boolean
   created: number | null; last_login: number | null; shared: boolean
+  locations: string[]   // viewers only: the locations they may see; empty = all
 }
 export interface AuthStatus { required: boolean; authenticated: boolean; configured: boolean; accounts?: boolean; user?: User | null }
 const json = (method: string, body: unknown) => ({ method, headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) })
@@ -152,8 +153,8 @@ export const api = {
   login: (username: string, password: string) => post<{ ok: boolean; user: User }>('/api/auth/login', { username, password }),
   changePassword: (current: string, next: string) => post<{ ok: boolean }>('/api/auth/password', { current, new: next }),
   users: () => req<User[]>('/api/users'),
-  addUser: (u: { username: string; name: string; role: Role; password: string }) => post<User>('/api/users', u),
-  updateUser: (id: string, changes: Partial<{ name: string; role: Role; active: boolean; password: string }>) =>
+  addUser: (u: { username: string; name: string; role: Role; password: string; locations?: string[] }) => post<User>('/api/users', u),
+  updateUser: (id: string, changes: Partial<{ name: string; role: Role; active: boolean; password: string; locations: string[] }>) =>
     req<User>(`/api/users/${id}`, json('PATCH', changes)),
   deleteUser: (id: string) => req<{ ok: boolean }>(`/api/users/${id}`, { method: 'DELETE' }),
   logout: () => post<{ ok: boolean }>('/api/auth/logout', {}),

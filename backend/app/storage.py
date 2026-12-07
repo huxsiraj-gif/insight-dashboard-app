@@ -11,6 +11,7 @@ import os
 import re
 import time
 import uuid
+from contextvars import ContextVar
 from functools import lru_cache
 from pathlib import Path
 
@@ -174,11 +175,21 @@ def data_table(name: str) -> Table:
     return _cached(f"table:{name}", lambda: Table(name, MetaData(), autoload_with=engine()))
 
 
+# The locations the signed-in user may see (None: everything). Set per request by the sign-in check;
+# every read of port data goes through load_frame, so the rows are limited here.
+SCOPE: ContextVar[list[str] | None] = ContextVar("scope", default=None)
+
+
 def load_frame(ds_id: str) -> pd.DataFrame:
     meta = get_meta(ds_id)
     if not meta:
         raise LookupError("Dataset not found")
-    return _load(ds_id, meta["updated"]).copy()
+    df = _load(ds_id, meta["updated"]).copy()
+    scope = SCOPE.get()
+    if scope is not None:
+        from .port import scope_rows
+        df = scope_rows(df, scope).reset_index(drop=True)
+    return df
 
 
 @lru_cache(maxsize=8)
@@ -237,9 +248,26 @@ def delete_item(item_id: str) -> None:
 
 
 # ----------------------------------------------------------------- users
+USER_ITEMS = "_users"   # user settings kept in the items table: no change to the users table
+
+
+def user_locations() -> dict[str, list[str]]:
+    return {it["name"]: it["payload"].get("locations", []) for it in list_items(USER_ITEMS, "locations")}
+
+
+def set_user_locations(user_id: str, locations: list[str]) -> None:
+    with engine().begin() as c:
+        c.execute(items.delete().where(items.c.dataset_id == USER_ITEMS, items.c.kind == "locations",
+                                       items.c.name == user_id))
+    if locations:
+        add_item(USER_ITEMS, "locations", user_id, {"locations": locations})
+
+
 def all_users() -> list[dict]:
     with engine().connect() as c:
-        return [dict(r._mapping) for r in c.execute(select(users).order_by(users.c.created)).fetchall()]
+        rows = [dict(r._mapping) for r in c.execute(select(users).order_by(users.c.created)).fetchall()]
+    locs = user_locations() if rows else {}
+    return [{**u, "locations": locs.get(u["id"], [])} for u in rows]
 
 
 def add_user(username: str, name: str, role: str, password_hash: str) -> dict:
@@ -247,7 +275,7 @@ def add_user(username: str, name: str, role: str, password_hash: str) -> dict:
          "active": 1, "session_version": 1, "created": time.time(), "last_login": None}
     with engine().begin() as c:
         c.execute(users.insert().values(**u))
-    return u
+    return {**u, "locations": []}
 
 
 def update_user(user_id: str, **fields) -> None:
@@ -258,3 +286,4 @@ def update_user(user_id: str, **fields) -> None:
 def delete_user(user_id: str) -> None:
     with engine().begin() as c:
         c.execute(users.delete().where(users.c.id == user_id))
+    set_user_locations(user_id, [])

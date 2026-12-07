@@ -14,7 +14,7 @@ from pathlib import Path
 
 import anthropic
 import pandas as pd
-from fastapi import FastAPI, File, Form, HTTPException, Query, Request, UploadFile
+from fastapi import Depends, FastAPI, File, Form, HTTPException, Query, Request, UploadFile
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.middleware.gzip import GZipMiddleware
 from fastapi.responses import FileResponse, JSONResponse, Response
@@ -33,7 +33,14 @@ mimetypes.add_type("application/manifest+json", ".webmanifest")
 DIST = Path(os.environ.get("FRONTEND_DIST", Path(__file__).resolve().parents[2] / "frontend" / "dist"))
 MAX_UPLOAD = int(os.environ.get("MAX_UPLOAD_MB", "50")) * 1024 * 1024
 
-app = FastAPI(title="Insight Dashboard API", version="1.0.0")
+async def _scope(request: Request) -> None:
+    """Which locations this request may read (viewers can be limited). Set here, in the same context as
+    the endpoint, so that every load of port data is filtered."""
+    user = getattr(request.state, "user", None)
+    storage.SCOPE.set(auth.scope(user) if user else None)
+
+
+app = FastAPI(title="Insight Dashboard API", version="1.0.0", dependencies=[Depends(_scope)])
 app.add_middleware(
     CORSMiddleware,
     allow_origins=os.environ.get("CORS_ORIGINS", "http://localhost:5173").split(","),
@@ -72,7 +79,8 @@ def _memo(kind: str, ds_id: str, body, fn):
     if not meta:
         raise HTTPException(404, "Dataset not found")
     raw = body.model_dump_json() if hasattr(body, "model_dump_json") else json.dumps(body, sort_keys=True, default=str)
-    key = hashlib.sha1(f"{kind}|{ds_id}|{meta['updated']}|{raw}".encode()).hexdigest()
+    scope = storage.SCOPE.get()   # results differ by the locations the user may see
+    key = hashlib.sha1(f"{kind}|{ds_id}|{meta['updated']}|{scope}|{raw}".encode()).hexdigest()
     with _results_lock:
         if key in _results:
             _results.move_to_end(key)
@@ -160,7 +168,7 @@ def _describe(meta: dict) -> dict:
             "preview": records(conv, 20), "duplicates": int(df.duplicated().sum())}
 
 
-APP_VERSION = "2.3.1"
+APP_VERSION = "2.4.0"
 STARTED = time.time()
 
 
@@ -241,9 +249,22 @@ def create_user(request: Request, body: dict):
         raise HTTPException(409, f"The username {username} is taken.")
     pw = str(body.get("password", ""))
     auth.validate_password(pw)
+    locations = _locations(body.get("locations"))
     u = storage.add_user(username, name, role, auth.hash_password(pw))
+    if locations:
+        storage.set_user_locations(u["id"], locations)
     auth.forget_users()
-    return auth.public(u)
+    return auth.public({**u, "locations": locations})
+
+
+def _locations(v) -> list[str]:
+    """Locations a viewer may see; an empty list means all of them."""
+    from .port import FACILITY_NAMES
+    if v is None:
+        return []
+    if not isinstance(v, list) or any(x not in FACILITY_NAMES for x in v):
+        raise HTTPException(400, "Locations must be MPL ports, terminals or harbours: " + ", ".join(FACILITY_NAMES))
+    return [x for x in FACILITY_NAMES if x in v]
 
 
 @app.patch("/api/users/{user_id}")
@@ -273,7 +294,10 @@ def update_user(request: Request, user_id: str, body: dict):
         changes["session_version"] = u["session_version"] + 1   # signs them out everywhere
     if changes:
         storage.update_user(user_id, **changes)
-        auth.forget_users()
+    if "locations" in body:
+        changes["locations"] = _locations(body["locations"])
+        storage.set_user_locations(user_id, changes["locations"])
+    auth.forget_users()
     return auth.public({**u, **changes})
 
 
@@ -479,6 +503,8 @@ KINDS = {"scenarios", "snapshots", "views"}
 def list_items(ds_id: str, kind: str):
     if kind not in KINDS | {"alerts"}:
         raise HTTPException(404, "Unknown item type")
+    if kind == "snapshots" and storage.SCOPE.get() is not None:
+        return []   # snapshots hold figures for every location
     return storage.list_items(ds_id, kind.rstrip("s") if kind == "alerts" else kind)
 
 

@@ -218,7 +218,7 @@ function Dashboard({ canLogout, onLogout, me, onSignedOut }: { canLogout: boolea
             <span className="avatar"><Icon name="user" size={16} /></span>
             <button className="who" title="My account" onClick={() => { sessionStorage.setItem('insight:settings', 'My account'); window.dispatchEvent(new CustomEvent('insight:settings', { detail: 'My account' })); go('Settings') }}>
               <b>{me && canLogout ? me.name : 'Open access'}</b>
-              <span>{me && canLogout ? (me.shared ? 'Shared password' : me.role_label) : 'No password set'}</span></button>
+              <span>{me && canLogout ? (me.shared ? 'Shared password' : me.role_label + (me.role === 'viewer' && me.locations?.length ? ` · ${me.locations.length === 1 ? me.locations[0] : `${me.locations.length} locations`}` : '')) : 'No password set'}</span></button>
             {canLogout
               ? <button className="ghost signout" title="Sign out" aria-label="Sign out" onClick={() => { if (confirm('Sign out of MPL Port Insights?')) { toast('Signed out', 'info'); onLogout() } }}>
                   <Icon name="logout" size={16} /></button>

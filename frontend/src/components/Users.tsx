@@ -1,11 +1,12 @@
 import { useCallback, useEffect, useState } from 'react'
 import { api, type Role, type User } from '../api'
 import { ago, toast } from '../prefs'
+import { FACILITIES, KINDS } from '../mplPorts'
 
 const ROLE_INFO: Record<Role, string> = {
   admin: 'Everything, including adding users and changing roles',
   editor: 'Upload and import port data, delete tables, save snapshots and alerts',
-  viewer: 'View pages, export reports and ask questions; changes nothing',
+  viewer: 'View pages, export reports and ask questions; changes nothing. Can be limited to some locations.',
 }
 const ROLE_NAME: Record<Role, string> = { admin: 'Administrator', editor: 'Editor', viewer: 'Viewer' }
 
@@ -39,7 +40,7 @@ export function UsersAdmin({ me, onSignedOut }: { me: User; onSignedOut: () => v
         {err && <div className="error">{err}</div>}
         {users === null ? <div className="card skel" style={{ height: 120 }} /> : users.length > 0 && (
           <div className="scroll"><table className="users">
-            <thead><tr><th>Name</th><th>Username</th><th>Role</th><th>Status</th><th>Last sign-in</th><th /></tr></thead>
+            <thead><tr><th>Name</th><th>Username</th><th>Role</th><th>Locations</th><th>Status</th><th>Last sign-in</th><th /></tr></thead>
             <tbody>{users.map((u) => <UserRow key={u.id} u={u} me={me} run={run} />)}</tbody>
           </table></div>
         )}
@@ -65,6 +66,7 @@ function RoleLine({ r }: { r: Role }) {
 
 function UserRow({ u, me, run }: { u: User; me: User; run: (fn: () => Promise<unknown>, done: string) => void }) {
   const self = u.id === me.id
+  const [editing, setEditing] = useState(false)
   return (
     <tr className={u.active ? '' : 'inactive'}>
       <td><b>{u.name}</b>{self && <span className="small muted"> (you)</span>}</td>
@@ -74,6 +76,13 @@ function UserRow({ u, me, run }: { u: User; me: User; run: (fn: () => Promise<un
           onChange={(e) => run(() => api.updateUser(u.id, { role: e.target.value as Role }), `${u.name} is now ${ROLE_NAME[e.target.value as Role]}`)}>
           {(Object.keys(ROLE_NAME) as Role[]).map((r) => <option key={r} value={r}>{ROLE_NAME[r]}</option>)}
         </select>
+      </td>
+      <td>{u.role === 'viewer' ? (
+        <button className="ghost loc-btn" onClick={() => setEditing(true)} title="Choose the locations this viewer can see">
+          {u.locations.length ? u.locations.join(', ') : 'All locations'} ✎</button>
+      ) : <span className="small muted">All locations</span>}
+        {editing && <LocationsModal name={u.name} value={u.locations} onClose={() => setEditing(false)}
+          onSave={(v) => { setEditing(false); run(() => api.updateUser(u.id, { locations: v }), `${u.name} can now see ${v.length ? v.join(', ') : 'all locations'}`) }} />}
       </td>
       <td><span className={`status ${u.active ? 'on' : 'off'}`}>{u.active ? 'Active' : 'Disabled'}</span></td>
       <td className="small muted">{u.last_login ? ago(u.last_login) : 'never'}</td>
@@ -93,12 +102,12 @@ function UserRow({ u, me, run }: { u: User; me: User; run: (fn: () => Promise<un
 }
 
 function AddUser({ first, onClose, onAdded }: { first: boolean; onClose: () => void; onAdded: (u: User) => void }) {
-  const [f, setF] = useState({ name: '', username: '', role: (first ? 'admin' : 'viewer') as Role, password: '' })
+  const [f, setF] = useState({ name: '', username: '', role: (first ? 'admin' : 'viewer') as Role, password: '', locations: [] as string[] })
   const [err, setErr] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
   const submit = async (e: React.FormEvent) => {
     e.preventDefault(); setBusy(true); setErr(null)
-    try { onAdded(await api.addUser(f)) } catch (x) { setErr((x as Error).message) } finally { setBusy(false) }
+    try { onAdded(await api.addUser({ ...f, locations: f.role === 'viewer' ? f.locations : [] })) } catch (x) { setErr((x as Error).message) } finally { setBusy(false) }
   }
   const suggest = () => { const p = Array.from(crypto.getRandomValues(new Uint8Array(9)), (b) => 'abcdefghjkmnpqrstuvwxyz23456789'[b % 31]).join(''); setF({ ...f, password: p }) }
   return (
@@ -116,6 +125,10 @@ function AddUser({ first, onClose, onAdded }: { first: boolean; onClose: () => v
             </select>
             <span className="small muted">{ROLE_INFO[f.role]}</span>
           </label>
+          {f.role === 'viewer' && <div className="field">
+            <span>Locations this viewer can see</span>
+            <LocationPicker value={f.locations} onChange={(locations) => setF({ ...f, locations })} />
+          </div>}
           <label>Temporary password
             <div className="row"><input value={f.password} onChange={(e) => setF({ ...f, password: e.target.value })} autoComplete="off" data-lpignore="true" placeholder="at least 8 characters" />
               <button type="button" onClick={suggest}>Suggest</button></div>
@@ -150,6 +163,7 @@ export function MyAccount({ me, onLogout }: { me: User; onLogout: () => void }) 
           <dt>Name</dt><dd>{me.name}</dd>
           {!me.shared && <><dt>Username</dt><dd><code>{me.username}</code></dd></>}
           <dt>Access</dt><dd>{ROLE_INFO[me.role]}</dd>
+          {me.role === 'viewer' && <><dt>Locations</dt><dd>{me.locations.length ? me.locations.join(', ') : 'All locations'}</dd></>}
         </dl>
         <button style={{ alignSelf: 'flex-start' }} onClick={onLogout}>Sign out</button>
       </div>
@@ -169,5 +183,41 @@ export function MyAccount({ me, onLogout }: { me: User; onLogout: () => void }) 
         </form>
       )}
     </>
+  )
+}
+
+/** Tick the locations a viewer may see; none ticked means all of them. */
+function LocationPicker({ value, onChange }: { value: string[]; onChange: (v: string[]) => void }) {
+  const toggle = (n: string) => onChange(value.includes(n) ? value.filter((x) => x !== n) : [...value, n])
+  return (
+    <div className="loc-picker">
+      <label className="row"><input type="radio" checked={value.length === 0} onChange={() => onChange([])} /> All locations</label>
+      {KINDS.map((k) => (
+        <div key={k} className="loc-group">
+          <span className="small muted">{k === 'Local harbour' ? 'Local harbours (not ports)' : k}</span>
+          {FACILITIES.filter((f) => f.kind === k).map((f) => (
+            <label key={f.id} className="row"><input type="checkbox" checked={value.includes(f.name)} onChange={() => toggle(f.name)} /> {f.name}</label>
+          ))}
+        </div>
+      ))}
+      <span className="small muted">{value.length ? `Sees only rows for ${value.join(', ')}. Tables without a port column show nothing.` : 'Sees every location.'}</span>
+    </div>
+  )
+}
+
+function LocationsModal({ name, value, onClose, onSave }: { name: string; value: string[]; onClose: () => void; onSave: (v: string[]) => void }) {
+  const [v, setV] = useState(value)
+  return (
+    <div className="modal-bg" onClick={onClose}>
+      <div className="modal small-modal" onClick={(e) => e.stopPropagation()}>
+        <div className="modal-head"><h2 style={{ margin: 0 }}>Locations for {name}</h2>
+          <button type="button" className="ghost" onClick={onClose} aria-label="Close">✕</button></div>
+        <div className="modal-body"><LocationPicker value={v} onChange={setV} /></div>
+        <div className="modal-foot"><span className="spacer" />
+          <button onClick={onClose}>Cancel</button>
+          <button className="primary" onClick={() => onSave(v)}>Save</button>
+        </div>
+      </div>
+    </div>
   )
 }

@@ -62,3 +62,42 @@ def test_accounts_and_roles(monkeypatch):
     assert c.patch(f"/api/users/{vi['id']}", json={"active": False}).status_code == 200
     assert _login(other, "vi", "password3").status_code == 403
     assert c.delete(f"/api/users/{ed['id']}").status_code == 200
+
+
+def test_viewer_limited_to_locations(monkeypatch):
+    _reset(monkeypatch)
+    c = TestClient(app)
+    _login(c, "", "shared-pass")
+    c.post("/api/users", json={"username": "boss", "role": "admin", "password": "password1"})
+    _login(c, "boss", "password1")
+    ds = c.post("/api/datasets/sample").json()["id"]
+    assert c.post("/api/users", json={"username": "x", "role": "viewer", "password": "password4",
+                                      "locations": ["Nowhere Port"]}).status_code == 400
+    kpl = c.post("/api/users", json={"username": "kpl", "name": "KPL viewer", "role": "viewer", "password": "password4",
+                                     "locations": ["Kulhudhuffushi Port"]}).json()
+    assert kpl["locations"] == ["Kulhudhuffushi Port"]
+    c.post(f"/api/datasets/{ds}/items/snapshots", json={"name": "all ports", "payload": {"x": 1}})
+
+    _login(c, "kpl", "password4")
+    assert c.get("/api/auth/status").json()["user"]["locations"] == ["Kulhudhuffushi Port"]
+    r = c.post(f"/api/datasets/{ds}/port", json={"period": "month"}).json()
+    ports = next(b for b in r["breakdowns"] if b["by"] == "port")["rows"]
+    assert [p["name"] for p in ports] == ["Kulhudhuffushi Port"]
+    assert c.get(f"/api/datasets/{ds}/items/snapshots").json() == []
+    detail = c.get(f"/api/datasets/{ds}").json()
+    assert all(row["Port"] == "Kulhudhuffushi Port" for row in detail["preview"])
+
+    # the admin widens it to two locations, then to all
+    _login(c, "boss", "password1")
+    full = c.post(f"/api/datasets/{ds}/port", json={"period": "month"}).json()
+    assert len(next(b for b in full["breakdowns"] if b["by"] == "port")["rows"]) == 4
+    c.patch(f"/api/users/{kpl['id']}", json={"locations": ["Hithadhoo Port", "Kulhudhuffushi Port"]})
+    _login(c, "kpl", "password4")
+    r = c.post(f"/api/datasets/{ds}/port", json={"period": "month"}).json()
+    assert sorted(p["name"] for p in next(b for b in r["breakdowns"] if b["by"] == "port")["rows"]) == \
+        ["Hithadhoo Port", "Kulhudhuffushi Port"]
+    _login(c, "boss", "password1")
+    c.patch(f"/api/users/{kpl['id']}", json={"locations": []})
+    _login(c, "kpl", "password4")
+    r = c.post(f"/api/datasets/{ds}/port", json={"period": "month"}).json()
+    assert len(next(b for b in r["breakdowns"] if b["by"] == "port")["rows"]) == 4

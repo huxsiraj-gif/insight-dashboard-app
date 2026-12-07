@@ -344,3 +344,8 @@ table.users tr.inactive td { opacity: .55; }
 .port-ask label { font-weight: 600; }
 .port-ask select { max-width: 340px; font-weight: 400; }
 .port-ask.todo { outline: 2px solid var(--accent); }
+.loc-picker { display: flex; flex-direction: column; gap: 6px; padding: 10px 12px; border: 1px solid var(--line); border-radius: 10px; }
+.loc-picker .loc-group { display: flex; flex-direction: column; gap: 2px; padding-left: 4px; }
+.loc-picker label.row { font-weight: 400; gap: 8px; }
+.loc-btn { text-align: left; white-space: normal; max-width: 260px; }
+.field { display: flex; flex-direction: column; gap: 6px; font-size: 13px; }
