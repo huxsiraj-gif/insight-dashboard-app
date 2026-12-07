@@ -16,6 +16,8 @@ services:
         value: insight
       - key: SECRET_KEY            # signs login cookies
         generateValue: true
+      - key: PUBLIC_URL            # the one address people use; visits to this server's own address go there
+        value: https://mpl-port-insights.onrender.com
 
   # The app's screens, served from an always-on static site. It opens instantly with the
   # app's own start screen; /api calls are passed on to the server above, which may need

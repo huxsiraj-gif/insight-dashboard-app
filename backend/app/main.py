@@ -100,6 +100,27 @@ async def require_login(request: Request, call_next):
     return await call_next(request)
 
 
+def _public_url() -> str | None:
+    """The one address people use. On Render the app's screens come from the mpl-port-insights static site,
+    so browser visits to this server's own address are sent there; /api keeps working for that site."""
+    url = os.environ.get("PUBLIC_URL")
+    if url is None and os.environ.get("RENDER"):
+        url = "https://mpl-port-insights.onrender.com"
+    return url.rstrip("/") if url else None
+
+
+@app.middleware("http")
+async def one_address(request: Request, call_next):
+    url = _public_url()
+    path = request.url.path
+    if url and not path.startswith("/api/") and request.method in ("GET", "HEAD"):
+        here = request.headers.get("host", "")
+        if here and here not in url:
+            query = f"?{request.url.query}" if request.url.query else ""
+            return Response(status_code=301, headers={"Location": f"{url}{path}{query}"})
+    return await call_next(request)
+
+
 def _meta_or_404(ds_id: str) -> dict:
     meta = storage.get_meta(ds_id)
     if not meta:

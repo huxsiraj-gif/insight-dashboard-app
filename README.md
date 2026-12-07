@@ -11,7 +11,7 @@ time at anchorage (ATA to ATB), time at berth (ATB to ATD), berth occupancy, cra
 breakdowns by port, terminal, berth, vessel type, commodity and import/export. Works with one row per
 vessel call or with monthly summary sheets.
 
-**Live app:** https://mpl-port-insights.onrender.com (password protected). The screens come from an always-on Render static site, which opens instantly with the app's own start screen and passes `/api` calls to the server at https://insight-dashboard-sg.onrender.com (Singapore). That server may take up to a minute to wake after a quiet period.
+**Live app:** https://mpl-port-insights.onrender.com (password protected). This is the only address to use. Its screens come from an always-on Render static site that opens instantly with the app's own start screen; `/api` calls are passed to the server `insight-dashboard-sg` (Singapore), which may take up to a minute to wake after a quiet period. Visiting the server's own address redirects to the app.
 
 - **Frontend:** React 19 + TypeScript (Vite), charts with Recharts
 - **Backend:** Python FastAPI, pandas, statsmodels
