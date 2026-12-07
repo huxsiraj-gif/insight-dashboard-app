@@ -1,0 +1,21 @@
+# Starts a Render deploy after every push to main.
+# Needs repository secrets holding each service's Render deploy hook URL
+# (Render -> service -> Settings -> Deploy Hook):
+#   RENDER_HOOK_SERVER  for insight-dashboard-sg
+#   RENDER_HOOK_SITE    for mpl-port-insights
+name: Deploy to Render
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Trigger Render deploys
+        env:
+          SERVER: ${{ secrets.RENDER_HOOK_SERVER }}
+          SITE: ${{ secrets.RENDER_HOOK_SITE }}
+        run: |
+          [ -n "$SERVER" ] && curl -fsS -X POST "$SERVER" >/dev/null && echo "server deploy started" || echo "no server hook set"
+          [ -n "$SITE" ] && curl -fsS -X POST "$SITE" >/dev/null && echo "site deploy started" || echo "no site hook set"
