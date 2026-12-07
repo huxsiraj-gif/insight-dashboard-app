@@ -10,11 +10,11 @@ from openpyxl.utils import get_column_letter
 
 random.seed(7)
 out = sys.argv[1]
-PORTS = [("Malé Commercial Harbour", "MCH", ["MCH Berth 1", "MCH Berth 2"], 0.45),
-         ("Hulhumalé Terminal", "HMT", ["HMT Berth 1"], 0.18),
-         ("Thilafushi", "Thilafushi Cargo Terminal", ["TLF Berth 1"], 0.17),
-         ("Kulhudhuffushi Regional Port", "KPL", ["KPL Berth 1"], 0.11),
-         ("Hithadhoo Regional Port", "HPL", ["HPL Berth 1"], 0.09)]
+# where the call happened: MPL's three ports and Hulhumalé Terminal (harbours can be added the same way)
+PORTS = [("Malé Commercial Harbour", ["MCH Berth 1", "MCH Berth 2"], 0.55),
+         ("Hulhumalé Terminal", ["HMT Berth 1"], 0.22),
+         ("Kulhudhuffushi Port", ["KPL Berth 1"], 0.12),
+         ("Hithadhoo Port", ["HPL Berth 1"], 0.11)]
 VESSELS = [("MSS Galena", "Container"), ("Kota Lambai", "Container"), ("Maersk Kalmar", "Container"), ("Ocean Pearl", "General cargo"),
            ("Island Star", "General cargo"), ("Gulf Spirit", "Tanker"), ("Maldive Trader", "Container"), ("Bay Express", "Container"),
            ("Coral Carrier", "Bulk"), ("Asia Link", "Container")]
@@ -23,7 +23,7 @@ COMMOD = {"Container": "Containerised", "General cargo": "Construction material"
 # --- sheet 1: one row per vessel call
 calls, t = [], datetime(2026, 1, 2, 6, 0)
 for i in range(60):
-    port, term, berths, _ = random.choices(PORTS, weights=[p[3] for p in PORTS])[0]
+    port, berths, _ = random.choices(PORTS, weights=[p[2] for p in PORTS])[0]
     name, vt = random.choice(VESSELS)
     ata = t + timedelta(hours=random.randint(8, 40)); t = ata
     atb = ata + timedelta(hours=random.choice([1, 2, 3, 5, 8, 14, 20]))
@@ -34,7 +34,9 @@ for i in range(60):
     atd = atb + timedelta(hours=max(6, ch / 2 + random.randint(2, 10)))
     tonnes = round((td + tl) * random.uniform(9, 13) if cont else random.uniform(800, 6000))
     calls.append({
-        "Call ID": f"MPL-26-{i + 1:04d}", "Vessel name": name, "Vessel type": vt, "Port": port, "Terminal": term,
+        "Call ID": f"MPL-26-{i + 1:04d}", "Vessel name": name, "Vessel type": vt, "Port": port,
+        "Cargo flow": ("Transit from MCH" if random.random() < 0.85 else "Direct call")
+        if port in ("Kulhudhuffushi Port", "Hithadhoo Port") else "International",
         "Berth": random.choice(berths), "ATA": ata, "ATB": atb, "ATD": atd, "GRT": random.randint(4000, 28000),
         "TEU discharged": td, "TEU loaded": tl, "Containers discharged": int(td / 1.6), "Containers loaded": int(tl / 1.6),
         "Cargo tonnes": tonnes, "Commodity": COMMOD[vt], "Crane moves": moves, "Crane hours": ch,
@@ -45,7 +47,7 @@ calls = pd.DataFrame(calls)
 # --- sheet 2: monthly totals per port
 summary = []
 for m in pd.date_range("2025-01-01", "2026-11-01", freq="MS"):
-    for port, *_ , share in PORTS:
+    for port, _, share in PORTS:
         base = 620 * share * (1 + 0.04 * (m.year - 2025)) * (1 + 0.12 * (m.month in (11, 12, 1)))
         teu = round(base * random.uniform(0.85, 1.15) * 10)
         summary.append({"Month": m.date(), "Port": port, "Vessel calls": max(2, round(teu / random.uniform(180, 260))),
@@ -56,7 +58,7 @@ summary = pd.DataFrame(summary)
 # --- sheet 3: equipment and yard per month
 equip = []
 for m in pd.date_range("2026-01-01", "2026-11-01", freq="MS"):
-    for port, *_ in PORTS[:3]:
+    for port, *_ in PORTS:
         for eq in ("Mobile harbour crane", "Reach stacker"):
             mv = random.randint(1500, 6000) if "crane" in eq else random.randint(2500, 9000)
             equip.append({"Month": m.date(), "Port": port, "Equipment": eq, "Crane moves": mv,
@@ -66,8 +68,11 @@ equip = pd.DataFrame(equip)
 guide = [
     ("MPL Port Insights: upload template", ""),
     ("", ""),
+    ("Ports", "MPL runs three ports: the main port of the Maldives, Malé Commercial Harbour, and two regional ports, Kulhudhuffushi (north) and Hithadhoo (Addu). It also runs Hulhumalé Terminal and two local harbours, which are not ports: North Harbour and Jetty Harbour. Thilafushi is a port still being developed. The regional ports mostly receive transit cargo relayed from Malé, with a few direct calls."),
     ("How to use", "Keep the column names in row 1 as they are. Replace the example rows with your own figures. Leave a cell empty when a value is not known."),
     ("", "Each sheet becomes its own table when you upload the file. Fill in the sheets you have; delete the ones you don't need."),
+    ("Partial data", "Use only the columns you have: delete the others or leave them empty. A port with no figure for a measure is left out of that measure, never counted as zero."),
+    ("One port at a time", "You can send one file per port, terminal or local harbour, without the Port column. When you upload it, the app asks which location it is for (and suggests one if the file name says, e.g. 'KPL vessel calls Jan 2026.xlsx'). Files for different locations with the same columns go into the same table."),
     ("", "Upload in the app: Settings → Port data → Choose file, check the sheets, then Import to database. Upload the same file again later and only new or changed rows are written."),
     ("", "Other column names work too: if a measure is missing after upload, set it in Settings → Column roles."),
     ("", "The figures in this file are made up. Delete them before adding your own."),
@@ -80,7 +85,9 @@ guide = [
     ("Column", "Meaning (format)"),
     ("Call ID", "Your reference for the call; used to recognise the same call when the file is uploaded again (text)"),
     ("Vessel name / Vessel type", "Name of the ship; type such as Container, General cargo, Tanker, Bulk (text)"),
-    ("Port / Terminal / Berth", "Where the call happened. Use the same spelling every time, e.g. Malé Commercial Harbour, Hulhumalé Terminal, Thilafushi, Kulhudhuffushi Regional Port, Hithadhoo Regional Port"),
+    ("Port", "Where it happened: Malé Commercial Harbour, Hithadhoo Port, Kulhudhuffushi Port, Hulhumalé Terminal, North Harbour or Jetty Harbour. Use the same spelling every time."),
+    ("Cargo flow", "International (cargo arriving from abroad at Malé or Hulhumalé), Transit from MCH (cargo relayed from Malé to a regional port) or Direct call (a ship from abroad calling at a regional port). Keeps transit cargo from being counted twice (text)"),
+    ("Berth", "Berth, wharf or quay used (text)"),
     ("ATA", "Actual time of arrival at anchorage or port limits (date and time, e.g. 2026-01-03 06:30)"),
     ("ATB", "Actual time of berthing, all fast alongside (date and time)"),
     ("ATD", "Actual time of departure from berth (date and time)"),
@@ -106,10 +113,10 @@ with pd.ExcelWriter(out, engine="openpyxl", datetime_format="yyyy-mm-dd hh:mm", 
         if ws.title == "Read me":
             ws.column_dimensions["A"].width = 30; ws.column_dimensions["B"].width = 120
             ws["A1"].font = Font(bold=True, size=14, color="1757AC")
-            for r in (9, 14):
+            for r in (10, 15):
                 for c in ("A", "B"):
                     ws[f"{c}{r}"].font = Font(bold=True, color="FFFFFF"); ws[f"{c}{r}"].fill = head
-            ws["A3"].font = Font(bold=True)
+            ws["A3"].font = Font(bold=True); ws["A4"].font = Font(bold=True)
             for row in ws.iter_rows(min_row=3):
                 for cell in row:
                     cell.alignment = Alignment(wrap_text=True, vertical="top")

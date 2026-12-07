@@ -1,5 +1,9 @@
 import { useEffect, useState } from 'react'
 import { api, type Dataset, type ImportPreview, type ImportSheet, type SyncReport } from '../api'
+import { FACILITIES, KINDS } from '../mplPorts'
+
+const NONE = '__none'
+const realPort = (p?: string | null) => (p && p !== NONE ? p : null)
 
 const sqlName = (s: string) => {
   let n = s.trim().replace(/[^0-9a-zA-Z]+/g, '_').replace(/^_+|_+$/g, '').toLowerCase() || 'sheet'
@@ -10,7 +14,8 @@ const sqlName = (s: string) => {
 /** Step 2 of an upload: choose a table and key for each sheet, see the changes, then import. */
 export function ImportDialog({ preview, datasets, onClose, onDone }:
   { preview: ImportPreview; datasets: Dataset[]; onClose: () => void; onDone: (table: string) => void }) {
-  const [sheets, setSheets] = useState<ImportSheet[]>(preview.sheets.map((s) => ({ ...s, skip: false })))
+  // the template's instructions sheet is not data
+  const [sheets, setSheets] = useState<ImportSheet[]>(preview.sheets.map((s) => ({ ...s, skip: /^(read ?me|instructions|guide)$/i.test(s.sheet.trim()) })))
   const [busy, setBusy] = useState(false)
   const [results, setResults] = useState<SyncReport[] | null>(null)
   const [err, setErr] = useState<string | null>(null)
@@ -20,11 +25,12 @@ export function ImportDialog({ preview, datasets, onClose, onDone }:
   const commit = async () => {
     setBusy(true); setErr(null)
     try {
-      setResults(await api.importCommit(preview.import_id, sheets.map(({ index, target, key_columns, remove_missing, skip }) =>
-        ({ index, target: target.mode === 'new' ? { ...target, table: sqlName(target.table) } : target, key_columns, remove_missing, skip }))))
+      setResults(await api.importCommit(preview.import_id, sheets.map(({ index, target, key_columns, remove_missing, skip, port }) =>
+        ({ index, target: target.mode === 'new' ? { ...target, table: sqlName(target.table) } : target, key_columns, remove_missing, skip, port: realPort(port) }))))
     } catch (e) { setErr((e as Error).message) } finally { setBusy(false) }
   }
   const active = sheets.filter((s) => !s.skip)
+  const noPort = active.some((s) => !s.has_port_column && !s.port)
   const blocked = active.some((s) => s.plan.error) || !active.length
 
   return (
@@ -48,8 +54,9 @@ export function ImportDialog({ preview, datasets, onClose, onDone }:
                 {active.reduce((n, s) => n + (s.plan.unchanged ?? 0), 0).toLocaleString()} unchanged
               </span>
               <span style={{ flex: 1 }} />
+              {noPort && <span className="small warn">Choose the port or terminal for each sheet</span>}
               <button onClick={onClose} disabled={busy}>Cancel</button>
-              <button className="primary" onClick={commit} disabled={busy || blocked}>{busy ? 'Importing…' : 'Import to database'}</button>
+              <button className="primary" onClick={commit} disabled={busy || blocked || noPort}>{busy ? 'Importing…' : 'Import to database'}</button>
             </footer>
           </>
         )}
@@ -61,7 +68,7 @@ export function ImportDialog({ preview, datasets, onClose, onDone }:
 function SheetCard({ importId, s, datasets, set }:
   { importId: string; s: ImportSheet; datasets: Dataset[]; set: (p: Partial<ImportSheet>) => void }) {
   const [planning, setPlanning] = useState(false)
-  const key = JSON.stringify([s.target, s.key_columns, s.remove_missing])
+  const key = JSON.stringify([s.target, s.key_columns, s.remove_missing, s.port])
   const [lastKey, setLastKey] = useState(key)
 
   useEffect(() => {
@@ -69,7 +76,7 @@ function SheetCard({ importId, s, datasets, set }:
     setPlanning(true)
     const t = setTimeout(() => {
       const target = s.target.mode === 'new' ? { ...s.target, table: sqlName(s.target.table) } : s.target
-      api.importPlan(importId, { index: s.index, target, key_columns: s.key_columns, remove_missing: s.remove_missing })
+      api.importPlan(importId, { index: s.index, target, key_columns: s.key_columns, remove_missing: s.remove_missing, port: realPort(s.port) })
         .then((plan) => { set({ plan }); setLastKey(key) })
         .catch((e: Error) => set({ plan: { ...s.plan, error: e.message } }))
         .finally(() => setPlanning(false))
@@ -94,6 +101,22 @@ function SheetCard({ importId, s, datasets, set }:
         <span className="small muted">{s.rows.toLocaleString()} rows · {s.headers.length} columns</span>
       </div>
       {!s.skip && <>
+        <div className={`port-ask ${!s.has_port_column && !s.port ? 'todo' : ''}`}>
+          <label>Which port or terminal is this data for?
+            {s.has_port_column ? <span className="small">From the port column in the sheet (several ports in one sheet).</span> : (
+              <select value={s.port ?? ''} onChange={(e) => set({ port: e.target.value || null })}>
+                <option value="">Choose the location…</option>
+                <option value={NONE}>All of MPL / not for one location</option>
+                {KINDS.map((k) => (
+                  <optgroup key={k} label={k === 'Local harbour' ? 'Local harbours (not ports)' : k}>
+                    {FACILITIES.filter((f) => f.kind === k).map((f) => <option key={f.id} value={f.name}>{f.name}</option>)}
+                  </optgroup>))}
+              </select>)}
+          </label>
+          {!s.has_port_column && <span className="small muted">
+            {s.port === NONE ? 'No location is saved; these rows are not split by port.' : s.port ? 'Saved in a Port column on every row, so files from different ports can go into the same table.'
+              : 'The sheet has no port column. Choose where these figures are from, so they are analysed as the right port, terminal or harbour.'}</span>}
+        </div>
         <div className="grid2" style={{ gridTemplateColumns: 'repeat(auto-fit, minmax(200px, 1fr))' }}>
           <label>Save to
             <select value={s.target.mode === 'new' ? '__new' : s.target.table} onChange={(e) => pickTarget(e.target.value)}>

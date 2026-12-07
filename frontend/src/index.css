@@ -323,3 +323,23 @@ table.users tr.inactive td { opacity: .55; }
 .row-actions { white-space: nowrap; text-align: right; }
 .row-actions button { padding: 4px 8px; font-size: 12px; }
 .modal.small-modal { width: min(480px, 100%); }
+
+.port-groups { display: flex; flex-wrap: wrap; gap: 10px 22px; }
+.port-group { display: flex; flex-direction: column; gap: 4px; }
+.port-group .chips { margin: 0; }
+.badge.kind-dev { background: color-mix(in srgb, #c98a00 18%, var(--panel)); color: #8a5d00; }
+:root[data-theme="dark"] .badge.kind-dev { color: #f0c060; }
+.pin.dev circle { stroke-dasharray: 3 2; }
+.pin text.side { text-anchor: start; }
+.structure { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 12px; margin-bottom: 10px; }
+.structure .st { border: 1px solid var(--line); border-radius: 10px; padding: 12px; display: flex; flex-direction: column; gap: 4px; }
+.structure .st.gateway { border-left: 3px solid var(--accent); }
+.structure .st .l { font-size: 12px; color: var(--muted); }
+.structure .st .v { font-size: 22px; font-weight: 700; }
+.structure .st.dev { border-style: dashed; }
+.st-split .bar { height: 8px; border-radius: 4px; background: var(--panel-2); overflow: hidden; margin: 4px 0; }
+.st-split .bar span { display: block; height: 100%; background: var(--accent); }
+.port-ask { display: flex; flex-direction: column; gap: 4px; padding: 10px 12px; border-radius: 10px; background: var(--panel-2); margin-bottom: 10px; }
+.port-ask label { font-weight: 600; }
+.port-ask select { max-width: 340px; font-weight: 400; }
+.port-ask.todo { outline: 2px solid var(--accent); }

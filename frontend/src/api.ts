@@ -14,9 +14,10 @@ export interface SyncReport {
 }
 export interface SheetChoice {
   index: number; target: { mode: 'new' | 'existing'; table: string }; key_columns: string[]; remove_missing: boolean; skip?: boolean
+  port?: string | null   // the port or terminal a sheet without a Port column is for
 }
 export interface ImportSheet extends SheetChoice {
-  sheet: string; rows: number; headers: { name: string; column: string }[]; sample: Row[]; plan: SyncReport
+  sheet: string; rows: number; has_port_column?: boolean; headers: { name: string; column: string }[]; sample: Row[]; plan: SyncReport
 }
 export interface ImportPreview { import_id: string; filename: string; sheets: ImportSheet[] }
 export interface ColumnInfo { name: string; type: ColType; missing: number; values?: string[]; min?: string; max?: string }
@@ -109,13 +110,19 @@ export interface PortKpi {
   last_label: string | null; change: number | null; yoy: number | null; spark: (number | null)[]
 }
 export type PortValues = Partial<Record<string, number>>
-export interface PortBreakdown { by: string; label: string; column: string | null; sort: string | null; count: number; rows: (PortValues & { name: string; share?: number | null })[] }
+export interface PortBreakdown { by: string; label: string; column: string | null; sort: string | null; count: number; rows: (PortValues & { name: string; share?: number | null; ports?: string[] })[] }
 export interface PortRoleOption { label: string; kind: string; multi: boolean; columns: string[] }
 export interface PortResult {
   roles: Record<string, string | string[]>; detected: Record<string, string | string[]>; berths: number | null
   role_options: Record<string, PortRoleOption>; kpis: PortKpi[]; labels: string[]; series: Record<string, (number | null)[]>
   breakdowns: PortBreakdown[]; split: { measure: string; import: number | null; export: number | null }[]
   rows: number; per_call: boolean; insights: Insight[]; notes: string[]
+  structure: PortStructure | null
+}
+export interface PortStructure {
+  measure: string; gateway: number | null; regional: number | null; harbours: number | null; developing: number | null
+  relay_ratio: number | null; transit_share: number | null; transit_known: boolean
+  direct_calls?: number; direct_by_port?: Record<string, number>
 }
 export interface PortRequest { filters: Config['filters']; period: Period; roles: Record<string, string | string[] | null>; berths: number | null; cleaning: Config['cleaning'] }
 

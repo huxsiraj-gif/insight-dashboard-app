@@ -20,6 +20,7 @@ from sqlalchemy import Column, DateTime, Integer, MetaData, String, Table, bindp
 
 from . import storage as S
 from .parsing import convert, detect_types, read_upload
+from .port import facility_from_name, has_port_column
 
 IMPORT_DIR = S.DATA_DIR / "imports"
 KEY_NAME = re.compile(r"(^|_)(id|code|key|sku|no|number|ref|reference|uuid|email)$", re.I)
@@ -87,6 +88,19 @@ def match_table(sheet: str, filename: str, headers: list[str]) -> dict | None:
              and _overlap(headers, m) >= 0.5]
     same_file = [m for m in cands if (m["source"] or "").lower() == fn]
     return (same_file or cands or [None])[0]
+
+
+def match_port_table(headers: list[str]) -> dict | None:
+    """A table of the same kind of port data (nearly the same columns, including Port)."""
+    mine = {sql_name(h) for h in headers}
+
+    def jaccard(m):
+        have = {sql_name(c["name"]) for c in m["columns_map"]}
+        return len(have & mine) / max(1, len(have | mine))
+
+    cands = [(m, jaccard(m)) for m in S.list_datasets() if has_port_column([c["name"] for c in m["columns_map"]])]
+    cands = [x for x in cands if x[1] >= 0.75]
+    return max(cands, key=lambda x: x[1])[0] if cands else None
 
 
 def suggest_keys(df: pd.DataFrame, cmap: list[dict]) -> list[str]:
@@ -312,19 +326,26 @@ def preview(filename: str, content: bytes) -> dict:
     out = []
     for i, (sheet, df) in enumerate(sheets.items()):
         df = df.dropna(how="all")
+        # files are often uploaded one port at a time with no Port column: ask which port or terminal it is
+        # for, guessing from the sheet or file name
+        has_col = has_port_column([str(c) for c in df.columns])
+        guess = None if has_col else facility_from_name(sheet, filename.rsplit(".", 1)[0])
         safe = df.copy()
         for c in safe.columns:  # parquet needs one type per column
             if safe[c].dtype == object:
                 safe[c] = safe[c].map(lambda v: None if pd.isna(v) else str(v)).astype("string")
         safe.to_parquet(folder / f"{i}.parquet", index=False)
-        hit = match_table(sheet, filename, [str(c) for c in df.columns])
+        headers = [str(c) for c in df.columns] + ([] if has_col else ["Port"])
+        hit = match_table(sheet, filename, headers)
+        if not hit and not has_col:   # another port's file with the same columns: add to that table
+            hit = match_port_table(headers)
         cmap = column_map(list(df.columns), hit["columns_map"] if hit else None)
-        keys = hit["key_columns"] if hit else suggest_keys(df, cmap)
+        keys = [k for k in (hit["key_columns"] if hit else suggest_keys(df, cmap)) if k != "port"]
         entry = {
             "index": i, "sheet": sheet, "rows": int(len(df)),
             "target": {"mode": "existing", "table": hit["table_name"]} if hit
             else {"mode": "new", "table": free_table_name(sheet)},
-            "key_columns": keys, "remove_missing": False,
+            "key_columns": keys, "remove_missing": False, "port": guess, "has_port_column": has_col,
             "headers": [{"name": c["name"], "column": c["column"]} for c in cmap],
             "sample": json.loads(df.head(5).to_json(orient="records", date_format="iso")),
         }
@@ -346,8 +367,24 @@ def _load_sheet(imp: str, index: int) -> tuple[pd.DataFrame, dict]:
     return pd.read_parquet(folder / f"{index}.parquet"), meta
 
 
+def with_port(df: pd.DataFrame, port: str | None, keys: list[str]) -> tuple[pd.DataFrame, list[str]]:
+    """The port or terminal chosen at upload becomes a Port column (when the sheet has none), and part
+    of the key: the same Call ID can occur at two ports."""
+    keys = list(keys or [])
+    if port and not has_port_column([str(c) for c in df.columns]):
+        df = df.copy()
+        df.insert(0, "Port", port)
+        if keys and "port" not in keys:
+            keys = ["port", *keys]
+    elif "port" in keys and "Port" not in df.columns:
+        keys.remove("port")
+    return df, keys
+
+
 def _plan(folder, filename: str, choice: dict) -> dict:
-    df = pd.read_parquet(folder / f"{choice['index']}.parquet")
+    df, keys = with_port(pd.read_parquet(folder / f"{choice['index']}.parquet"), choice.get("port"),
+                         choice.get("key_columns", []))
+    choice = {**choice, "key_columns": keys}
     tgt = choice["target"]
     try:
         return sync(df, table=tgt["table"] if tgt["mode"] == "existing" else sql_name(tgt["table"], "sheet"),
@@ -370,6 +407,8 @@ def commit(imp: str, choices: list[dict]) -> list[dict]:
         if ch.get("skip"):
             continue
         df, meta = _load_sheet(imp, int(ch["index"]))
+        df, keys = with_port(df, ch.get("port"), ch.get("key_columns", []))
+        ch = {**ch, "key_columns": keys}
         filename = meta["filename"]
         sheet = meta["sheets"][int(ch["index"])]
         tgt = ch["target"]

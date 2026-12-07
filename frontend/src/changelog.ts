@@ -1,5 +1,12 @@
 // What's new, newest first. Shown in Settings → About.
 export const CHANGELOG: { version: string; date: string; items: string[] }[] = [
+  { version: '2.3.0', date: '2026-12-07', items: [
+    'Analysis follows MPL’s structure: the main port (MCH), the two regional ports (Kulhudhuffushi, Hithadhoo), Hulhumalé Terminal, the local harbours (North Harbour, Jetty Harbour) and Thilafushi, a port under development.',
+    'New “Port type” breakdown and an “MPL structure” card on Port operations.',
+    'Regional ports are treated as mostly receiving transit cargo relayed from MCH, plus a few direct calls; a “Cargo flow” column (Transit from MCH / Direct call) splits the two so transit cargo is not counted twice.',
+    'Uploading asks which port, terminal or harbour a sheet is for (suggested from the file name), so files can be sent one port at a time into the same table.',
+    'Partial data: a port with no figure for a measure is left out of it, not counted as zero, and the page says which are missing.',
+  ] },
   { version: '2.2.0', date: '2026-12-07', items: [
     'User accounts: each person signs in with their own username and password.',
     'Roles: Administrator, Editor and Viewer. Administrators add users, change roles, reset passwords and disable accounts in Settings → Users.',

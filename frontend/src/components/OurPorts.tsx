@@ -1,7 +1,7 @@
 import { Fragment, useEffect, useMemo, useState } from 'react'
 import { api, type Config, type PortBreakdown, type PortResult } from '../api'
 import { fmt, share } from '../format'
-import { ATOLLS, FACILITIES, GALLERY, HISTORY, SERVICES, findFacility, type Facility } from '../mplPorts'
+import { ATOLLS, FACILITIES, GALLERY, HISTORY, KINDS, SERVICES, findFacility, type Facility } from '../mplPorts'
 import type { PortSettings } from './PortView'
 
 interface Props {
@@ -77,12 +77,13 @@ export function OurPorts({ id, cfg, ps, setCfg, openPortOps, openSettings }: Pro
         <div className="hero-in">
           <span className="hero-kicker">Maldives Ports Limited · since 1986</span>
           <h2>The gateway to the Maldivian economy</h2>
-          <p>Seven ports, terminals and harbours from Kulhudhuffushi in the north to Hithadhoo in Addu. 100% government owned.</p>
+          <p>The main port at Malé and two regional ports, Kulhudhuffushi in the north and Hithadhoo in Addu, with Hulhumalé Terminal,
+            two local harbours and Thilafushi Port under development. 100% government owned.</p>
           <div className="hero-stats">
             {totals.length ? totals.map((k) => (
               <div key={k.key}><b>{fmt(k.value)}</b><span>{k.label} in your data</span></div>
             )) : <>
-              <div><b>7</b><span>ports & harbours</span></div>
+              <div><b>3</b><span>ports: Malé, Kulhudhuffushi, Hithadhoo</span></div>
               <div><b>102 m</b><span>MCH main quay</span></div>
               <div><b>−9.25 m</b><span>MCH depth (CD)</span></div>
             </>}
@@ -90,10 +91,16 @@ export function OurPorts({ id, cfg, ps, setCfg, openPortOps, openSettings }: Pro
         </div>
       </section>
 
-      <div className="chips port-pills">
-        {FACILITIES.map((f) => (
-          <button key={f.id} className={`chip ${f.id === sel.id ? 'on' : ''}`} onClick={() => pick(f)}>
-            <b>{f.short}</b> {f.name}</button>))}
+      <div className="port-groups">
+        {KINDS.map((k) => (
+          <div key={k} className="port-group">
+            <span className="small muted">{k === 'Port under development' ? 'Under development' : k === 'Regional port' ? 'Regional ports' : k === 'Local harbour' ? 'Local harbours (not ports)' : k}</span>
+            <div className="chips">
+              {FACILITIES.filter((f) => f.kind === k).map((f) => (
+                <button key={f.id} className={`chip ${f.id === sel.id ? 'on' : ''}`} onClick={() => pick(f)}>
+                  <b>{f.short}</b> {f.name}</button>))}
+            </div>
+          </div>))}
       </div>
 
       <div className="ports-grid">
@@ -108,15 +115,15 @@ export function OurPorts({ id, cfg, ps, setCfg, openPortOps, openSettings }: Pro
             <rect x={IX} y={IY} width={IW} height={IH} rx={10} className="inset" />
             <text x={IX + 8} y={IY + 16} className="map-label">Greater Malé</text>
             {male.map((f) => (
-              <g key={f.id} className={`pin ${f.id === sel.id ? 'on' : ''}`} onClick={() => pick(f)} tabIndex={0}
+              <g key={f.id} className={`pin ${f.id === sel.id ? 'on' : ''} ${f.kind === 'Port under development' ? 'dev' : ''}`} onClick={() => pick(f)} tabIndex={0}
                 onKeyDown={(e) => e.key === 'Enter' && pick(f)}>
                 <circle cx={ix(f)} cy={iy(f)} r={dot(f)} /><text x={ix(f)} y={iy(f) - dot(f) - 4}>{f.short}</text>
               </g>))}
             {FACILITIES.filter((f) => f.region !== 'Greater Malé').map((f) => (
-              <g key={f.id} className={`pin ${f.id === sel.id ? 'on' : ''}`} onClick={() => pick(f)} tabIndex={0}
+              <g key={f.id} className={`pin ${f.id === sel.id ? 'on' : ''} ${f.kind === 'Port under development' ? 'dev' : ''}`} onClick={() => pick(f)} tabIndex={0}
                 onKeyDown={(e) => e.key === 'Enter' && pick(f)}>
                 <circle cx={x(f.lon)} cy={y(f.lat)} r={dot(f)} />
-                <text x={x(f.lon) + dot(f) + 6} y={y(f.lat) + 4} textAnchor="start">{f.short} · {f.region}</text>
+                <text x={x(f.lon) + dot(f) + 6} y={y(f.lat) + 4} className="side">{f.short} · {f.kind}</text>
               </g>))}
             <circle cx={x(73.5)} cy={y(4.18)} r={5} className="male-dot" />
           </svg>
@@ -132,7 +139,7 @@ export function OurPorts({ id, cfg, ps, setCfg, openPortOps, openSettings }: Pro
                 <button className={aerial ? 'on' : ''} onClick={() => setAerial(true)}>Aerial</button>
               </div>)}
           </div>
-          <header><h2>{sel.name}</h2><span className="badge">{sel.short}</span></header>
+          <header><h2>{sel.name}</h2><span className={`badge kind-${sel.kind === 'Port under development' ? 'dev' : 'ok'}`}>{sel.kind}</span></header>
           <span className="small accent-text">{sel.role}</span>
           <p style={{ margin: 0 }}>{sel.text}</p>
           <dl className="about">{sel.facts.map(([k, v]) => <Fragment key={k}><dt>{k}</dt><dd>{v}</dd></Fragment>)}</dl>

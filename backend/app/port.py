@@ -28,6 +28,7 @@ ROLES: dict[str, tuple[str, str, str]] = {
     "vessel_type": ("Vessel type", "category", r"(vessel|ship).*(type|category|class)|^type$"),
     "commodity":   ("Commodity / cargo type", "category", r"commodit|cargo.*(type|cat)|goods|product"),
     "direction":   ("Import / export", "category", r"import|export|direction|trade|movement|in ?/ ?out"),
+    "flow":        ("Cargo flow (international / transit)", "category", r"cargo ?flow|^flow$|transit|trans-?ship|routing"),
     "calls":       ("Vessel calls (count column)", "number", r"calls|no\.? of vessels|number of vessels|vessels?$"),
     "teu":         ("TEU", "number", r"\bteus?\b"),
     "boxes":       ("Containers (boxes)", "number", r"box|containers?|cntr|no\.? of cont"),
@@ -50,7 +51,7 @@ def detect(types: dict[str, str], df: pd.DataFrame) -> dict:
     used: set[str] = set()
     roles: dict = {}
     order = ["arrival", "berthing", "departure", "teu", "boxes", "moves", "crane_hours", "dwell", "grt",
-             "tonnes", "calls", "revenue", "terminal", "berth", "vessel_type", "commodity", "direction",
+             "tonnes", "calls", "revenue", "flow", "terminal", "berth", "vessel_type", "commodity", "direction",
              "port", "vessel", "date"]
     for role in order:
         _, kind, pat = ROLES[role]
@@ -104,12 +105,63 @@ def _hours(a: pd.Series, b: pd.Series) -> pd.Series:
     return h.where((h >= 0) & (h < 24 * 60))  # drop negative or absurd (> 60 days) durations
 
 
+# MPL's structure: one main port, two regional ports, a terminal, two local harbours (not ports), and Thilafushi
+# (a port still being developed). A port or terminal name is matched to its kind.
+PORT_TYPES: list[tuple[str, re.Pattern]] = [
+    ("Main port", re.compile(r"\bmch\b|mal[eé]'?\s*commercial|commercial\s*harbou?r|mal[eé]\s*port", re.I)),
+    ("Regional port", re.compile(r"\b(kpl|hpl)\b|kulhudhu+h?f+ushi|hithadhoo|\baddu\b", re.I)),
+    ("Terminal", re.compile(r"\bhmt\b|hulhumal[eé]", re.I)),
+    ("Local harbour", re.compile(r"\b(mnh|mswh)\b|north\s*harbou?r|jetty\s*harbou?r|south\s*-?\s*west", re.I)),
+    ("Port under development", re.compile(r"thilafushi|\btlf\b", re.I)),
+]
+PORT_TYPE_ORDER = [t for t, _ in PORT_TYPES] + ["Other"]
+# regional ports mostly handle transit cargo relayed from the main port
+TRANSIT = re.compile(r"transit|trans-?ship|feeder|relay|via\s*(?:mch|mal[eé])|from\s*(?:mch|mal[eé])", re.I)
+DIRECT = re.compile(r"direct|international|foreign|overseas", re.I)
+
+
+# MPL's facilities by their usual names, for files uploaded one port at a time
+FACILITIES: list[tuple[str, re.Pattern]] = [
+    ("Malé Commercial Harbour", re.compile(r"\bmch\b|commercial\s*harbou?r|mal[eé]'?\s*commercial", re.I)),
+    ("Hulhumalé Terminal", re.compile(r"\bhmt\b|hulhumal[eé]", re.I)),
+    ("Kulhudhuffushi Port", re.compile(r"\bkpl\b|kulhudhu+h?f+ushi", re.I)),
+    ("Hithadhoo Port", re.compile(r"\bhpl\b|hithadhoo|\baddu\b", re.I)),
+    ("North Harbour", re.compile(r"\bmnh\b|north\s*harbou?r", re.I)),
+    ("Jetty Harbour", re.compile(r"\bmswh\b|jetty\s*harbou?r|south\s*-?\s*west\s*harbou?r", re.I)),
+    ("Thilafushi Port", re.compile(r"thilafushi|\btlf\b", re.I)),
+]
+
+
+def facility_from_name(*names: str) -> str | None:
+    """The one MPL facility a file or sheet name refers to (e.g. 'KPL vessel calls 2026.xlsx')."""
+    for n in names:
+        text = re.sub(r"[_\-.]+", " ", n or "")
+        hits = [name for name, rx in FACILITIES if rx.search(text)]
+        if len(hits) == 1:
+            return hits[0]
+    return None
+
+
+def has_port_column(headers: list[str]) -> bool:
+    return any(re.search(ROLES["port"][2] + "|" + ROLES["terminal"][2], h, re.I) for h in headers)
+
+
+def port_type(name) -> str | None:
+    if name is None or pd.isna(name):
+        return None
+    text = str(name)
+    for kind, rx in PORT_TYPES:
+        if rx.search(text):
+            return kind
+    return "Other"
+
+
 def frame(df: pd.DataFrame, roles: dict) -> pd.DataFrame:
     """One standard table: a row per input row with derived port measures."""
     f = pd.DataFrame(index=df.index)
     when = roles.get("berthing") or roles.get("arrival") or roles.get("departure") or roles.get("date")
     f["when"] = pd.to_datetime(df[when], errors="coerce") if when else pd.NaT
-    for k in ("port", "terminal", "berth", "vessel", "vessel_type", "commodity", "direction"):
+    for k in ("port", "terminal", "berth", "vessel", "vessel_type", "commodity", "direction", "flow"):
         if roles.get(k):
             f[k] = df[roles[k]].astype("string").str.strip()
     for k in ("teu", "boxes", "tonnes", "revenue"):
@@ -122,6 +174,14 @@ def frame(df: pd.DataFrame, roles: dict) -> pd.DataFrame:
     per_call = bool(roles.get("arrival") or roles.get("berthing") or roles.get("departure") or roles.get("vessel"))
     if "calls" not in f and per_call:
         f["calls"] = 1.0
+    src = f["port"] if "port" in f else f["terminal"] if "terminal" in f else None
+    if src is not None:
+        kinds = src.map(port_type)
+        if "port" in f and "terminal" in f:   # a terminal column can be more specific than the port column
+            t = f["terminal"].map(port_type)
+            kinds = kinds.where(kinds.notna() & (kinds != "Other"), t.fillna(kinds))
+        if kinds.isin(PORT_TYPE_ORDER[:-1]).any():
+            f["port_type"] = kinds.astype("string")
     if roles.get("arrival") and roles.get("berthing"):
         f["wait_h"] = _hours(df[roles["arrival"]], df[roles["berthing"]])
     if roles.get("berthing") and roles.get("departure"):
@@ -240,7 +300,7 @@ def analyze(ds_id: str, filters: dict[str, list[str]], period: str, roles_in: di
 
     # breakdowns
     breakdowns = []
-    for dim in ("port", "terminal", "berth", "vessel_type", "commodity", "direction"):
+    for dim in ("port_type", "port", "terminal", "berth", "vessel_type", "commodity", "direction", "flow"):
         if dim not in f or f[dim].nunique() < 1:
             continue
         rows = []
@@ -251,9 +311,14 @@ def analyze(ds_id: str, filters: dict[str, list[str]], period: str, roles_in: di
         if first:
             tot = sum(r.get(first) or 0 for r in rows) or None
             for r in rows:
-                r["share"] = A.fnum((r.get(first) or 0) / tot) if tot else None
+                r["share"] = A.fnum(r[first] / tot) if tot and r.get(first) is not None else None
             rows.sort(key=lambda r: -(r.get(first) or 0))
-        breakdowns.append({"by": dim, "label": ROLES[dim][0], "column": roles.get(dim), "sort": first,
+        if dim == "port_type":   # always in MPL order: main port first
+            rows.sort(key=lambda r: PORT_TYPE_ORDER.index(r["name"]) if r["name"] in PORT_TYPE_ORDER else 99)
+            for r in rows:
+                r["ports"] = sorted(f.loc[f["port_type"] == r["name"], "port" if "port" in f else "terminal"].dropna().unique().tolist())
+        label = "Port type" if dim == "port_type" else ROLES[dim][0]
+        breakdowns.append({"by": dim, "label": label, "column": roles.get(dim) if dim != "port_type" else roles.get("port") or roles.get("terminal"), "sort": first,
                            "rows": rows[:50], "count": len(rows)})
 
     # import/export split from column names (e.g. "TEU discharged" vs "TEU loaded")
@@ -268,13 +333,14 @@ def analyze(ds_id: str, filters: dict[str, list[str]], period: str, roles_in: di
                               "export": A.fnum(float(_sum(df, exp).sum()))})
 
     result = {
+        "structure": _structure_summary(f, breakdowns),
         "roles": {k: v for k, v in roles.items()}, "detected": detected, "berths": berths,
         "role_options": _role_options(types, df),
         "kpis": kpis, "labels": labels, "series": series, "breakdowns": breakdowns, "split": split,
         "rows": int(len(f)), "per_call": "turn_h" in f or "wait_h" in f or "berth_h" in f,
     }
     result["insights"] = insights(result, period)
-    result["notes"] = _notes(roles, berths, berths_in)
+    result["notes"] = _notes(roles, berths, berths_in) + _coverage(f)
     return result
 
 
@@ -301,8 +367,110 @@ def _notes(roles: dict, berths: int | None, berths_in: int | None) -> list[str]:
     return n
 
 
+def _coverage(f: pd.DataFrame) -> list[str]:
+    """Port data arrives port by port and not every port reports every measure: say which are missing,
+    so a port with no figures is not read as a port with zero."""
+    if "port" not in f or f["port"].nunique() < 2:
+        return []
+    out = []
+    names = {"teu": "TEU", "tonnes": "cargo tonnes", "turn_h": "turnaround times", "revenue": "revenue",
+             "moves": "crane moves", "dwell": "dwell days"}
+    for k, noun in names.items():
+        if k not in f:
+            continue
+        has = f.groupby("port")[k].apply(lambda s: s.notna().any())
+        missing = sorted(str(p) for p, v in has.items() if not v)
+        if missing and len(missing) < len(has):
+            out.append(f"No {noun} in the data for {', '.join(missing)}; "
+                       f"{'it is' if len(missing) == 1 else 'they are'} left out of {noun} figures, not counted as zero.")
+    return out
+
+
 def _h(v: float) -> str:
     return f"{v:,.1f} h" if v < 72 else f"{v / 24:,.1f} days"
+
+
+def _structure_summary(f: pd.DataFrame, breakdowns: list[dict]) -> dict | None:
+    """Volumes by MPL structure. The main port (with Hulhumalé Terminal) is the gateway for imports;
+    the regional ports mostly receive transit cargo relayed from it, so their volume is not added to
+    the national total."""
+    b = next((x for x in breakdowns if x["by"] == "port_type"), None)
+    if not b or not b["sort"]:
+        return None
+    m = b["sort"]
+    rows = {x["name"]: x.get(m) or 0 for x in b["rows"]}
+    gateway = rows.get("Main port", 0) + rows.get("Terminal", 0)
+    regional = rows.get("Regional port", 0)
+    out = {"measure": m, "gateway": A.fnum(gateway), "regional": A.fnum(regional),
+           "harbours": A.fnum(rows.get("Local harbour", 0)), "developing": A.fnum(rows.get("Port under development", 0)),
+           "relay_ratio": A.fnum(regional / gateway) if gateway else None, "transit_share": None,
+           "transit_known": False}
+    if "flow" in f and "port_type" in f and m in f:
+        reg = f[f["port_type"] == "Regional port"]
+        if len(reg):
+            tot = float(reg[m].sum()) if m != "calls" or "calls" in reg else float(len(reg))
+            tr = float(reg.loc[reg["flow"].fillna("").str.contains(TRANSIT), m].sum())
+            if tot:
+                out["transit_share"] = A.fnum(tr / tot)
+                out["transit_known"] = True
+                direct = reg[reg["flow"].fillna("").str.contains(DIRECT) & ~reg["flow"].fillna("").str.contains(TRANSIT)]
+                out["direct_calls"] = int(direct["calls"].sum()) if "calls" in direct else int(len(direct))
+                out["direct_by_port"] = {str(k): int(v) for k, v in
+                                         (direct.groupby("port")["calls"].sum() if "port" in direct and "calls" in direct
+                                          else pd.Series(dtype=int)).items() if v}
+    return out
+
+
+def _structure(r: dict, add) -> None:
+    """Main port vs regional ports vs terminal and harbours, the way MPL is organised."""
+    b = next((x for x in r["breakdowns"] if x["by"] == "port_type"), None)
+    if not b or not b["rows"]:
+        return
+    rows = {x["name"]: x for x in b["rows"]}
+    unit = {"teu": "TEU", "tonnes": "tonnes", "calls": "vessel calls", "revenue": "revenue"}.get(b["sort"], "")
+    main, reg = rows.get("Main port"), rows.get("Regional port")
+    if main and main.get("share") is not None:
+        add("info", f"The main port (Malé Commercial Harbour) handles {main['share']:.0%} of the {unit} handled across MPL"
+            + (f"; the two regional ports {reg['share']:.0%}." if reg and reg.get("share") is not None else "."))
+    st = r.get("structure") or {}
+    if reg and st.get("relay_ratio") is not None:
+        if st.get("transit_known"):
+            dc = st.get("direct_calls") or 0
+            add("info", f"{st['transit_share']:.0%} of the regional ports' {unit} is transit cargo relayed from the main "
+                f"port; that cargo is already counted at Malé, so it is not added again to the national total."
+                + (f" The rest arrived on {dc} direct call{'s' if dc != 1 else ''}"
+                   + (" (" + ", ".join(f"{k} {v}" for k, v in st["direct_by_port"].items()) + ")" if st.get("direct_by_port") else "")
+                   + ", which are new cargo for the country." if dc else ""))
+        else:
+            add("info", f"The regional ports mostly receive transit cargo relayed from the main port, with a few direct "
+                f"calls: their {unit} equal {st['relay_ratio']:.0%} of what the main port and Hulhumalé Terminal handle. "
+                f"Add a “Cargo flow” column (Transit from MCH / Direct call) to separate the two; the transit part is "
+                f"cargo already counted at Malé.")
+    others = [n for n in ("Terminal", "Local harbour") if rows.get(n) and rows[n].get("share")]
+    if others:
+        add("info", "Outside the three ports: " + ", ".join(
+            f"{'Hulhumalé Terminal' if n == 'Terminal' else 'the local harbours'} {rows[n]['share']:.0%}" for n in others)
+            + f" of {unit}.")
+    if reg and len(reg.get("ports") or []) > 1 and b["sort"]:
+        regional = next((x for x in r["breakdowns"] if x["by"] == "port"), None)
+        if regional:
+            rr = [x for x in regional["rows"] if port_type(x["name"]) == "Regional port" and x.get(b["sort"])]
+            if len(rr) == 2 and max(x[b["sort"]] for x in rr) >= 1.2 * min(x[b["sort"]] for x in rr):
+                a, c = sorted(rr, key=lambda x: -x[b["sort"]])
+                add("info", f"Between the regional ports, {a['name']} handles {a[b['sort']] / c[b['sort']]:,.1f}× "
+                    f"the {unit} of {c['name']}.")
+    for key, noun in (("turn_h", "turnaround"), ("wait_h", "waiting time")):
+        if main and reg and main.get(key) and reg.get(key):
+            d = reg[key] - main[key]
+            if abs(d) >= 1:
+                add("info", f"Average {noun} at the regional ports is {_h(reg[key])} vs {_h(main[key])} at the main port.")
+    if rows.get("Port under development"):
+        add("info", "Thilafushi is a port still being developed; its figures are shown separately and are not "
+            "compared with the operating ports.")
+    if rows.get("Other"):
+        n = len(rows["Other"].get("ports") or [])
+        add("warn", f"{n} name{'s' if n != 1 else ''} in the port column could not be matched to an MPL port, "
+            f"terminal or local harbour: {', '.join((rows['Other'].get('ports') or [])[:4])}.")
 
 
 def insights(r: dict, period: str) -> list[dict]:
@@ -354,7 +522,10 @@ def insights(r: dict, period: str) -> list[dict]:
         d = k["dwell"]["value"]
         add("warn" if d > 7 else "info", f"Average dwell is {d:,.1f} days"
             + (": long dwell ties up yard space." if d > 7 else "."))
+    _structure(r, add)
     for b in r["breakdowns"]:
+        if b["by"] == "port" and any(x["by"] == "port_type" for x in r["breakdowns"]):
+            continue   # already said, in MPL's own terms
         if b["by"] in ("port", "terminal", "commodity", "vessel_type") and b["rows"] and b["rows"][0].get("share"):
             top = b["rows"][0]
             unit = {"teu": "TEU", "tonnes": "tonnes", "calls": "vessel calls", "revenue": "revenue"}.get(b["sort"], "")

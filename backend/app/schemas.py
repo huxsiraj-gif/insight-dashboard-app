@@ -92,6 +92,7 @@ class SheetChoice(BaseModel):
     key_columns: list[str] = []
     remove_missing: bool = False
     skip: bool = False
+    port: str | None = None   # the port or terminal a one-port sheet is for
 
 
 class CommitRequest(BaseModel):

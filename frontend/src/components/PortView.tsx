@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { Bar, BarChart, CartesianGrid, Line, LineChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts'
-import { api, type Config, type PortKpi, type PortResult } from '../api'
+import { api, type Config, type PortKpi, type PortResult, type PortStructure } from '../api'
 import { C, fmt, pct, share } from '../format'
 import { Sparkline, Tip, axis, yAxis } from './Charts'
 
@@ -118,6 +118,8 @@ export function PortView({ id, cfg, ps, openSettings }: { id: string; cfg: Confi
         </div>
       )}
 
+      {r.structure && <Structure s={r.structure} rows={r.breakdowns.find((x) => x.by === 'port_type')?.rows ?? []} />}
+
       <div className="card">
         <header><h2>Port insights</h2><span className="muted small">{r.rows.toLocaleString()} records · current filters</span></header>
         <ul className="insights">
@@ -174,6 +176,46 @@ export function PortView({ id, cfg, ps, openSettings }: { id: string; cfg: Confi
   )
 }
 
+const UNIT: Record<string, string> = { teu: 'TEU', tonnes: 'tonnes', calls: 'calls', revenue: 'MVR' }
+
+/** MPL's structure: Malé is the gateway; the regional ports mostly get transit cargo relayed from it. */
+function Structure({ s, rows }: { s: PortStructure; rows: { name: string; ports?: string[] }[] }) {
+  const u = UNIT[s.measure] ?? s.measure
+  const names = (kind: string) => rows.find((x) => x.name === kind)?.ports?.join(', ')
+  const transit = s.transit_known && s.regional != null && s.transit_share != null ? s.regional * s.transit_share : null
+  const direct = transit != null && s.regional != null ? s.regional - transit : null
+  const parts: [string, string, number | null, string][] = [
+    ['gateway', 'Gateway: main port + Hulhumalé Terminal', s.gateway, [names('Main port'), names('Terminal')].filter(Boolean).join(', ') || 'Malé Commercial Harbour, Hulhumalé Terminal'],
+    ['regional', 'Regional ports', s.regional, names('Regional port') ?? 'Kulhudhuffushi Port, Hithadhoo Port'],
+  ]
+  if (s.harbours) parts.push(['harbour', 'Local harbours', s.harbours, names('Local harbour') ?? 'North Harbour, Jetty Harbour'])
+  if (s.developing) parts.push(['dev', 'Under development', s.developing, names('Port under development') ?? 'Thilafushi'])
+  return (
+    <div className="card">
+      <header><h2>MPL structure</h2><span className="muted small">{u}</span></header>
+      <div className="structure">
+        {parts.map(([k, label, v, sub]) => (
+          <div key={k} className={`st ${k}`}>
+            <div className="l">{label}</div>
+            <div className="v">{fmt(v ?? 0)}</div>
+            <div className="small muted">{sub}</div>
+            {k === 'regional' && (transit != null ? (
+              <div className="st-split">
+                <div className="bar"><span style={{ width: share(s.transit_share ?? 0) }} /></div>
+                <div className="small">Transit from MCH {fmt(transit)} · Direct calls {fmt(direct ?? 0)}
+                  {s.direct_calls ? ` (${s.direct_calls} call${s.direct_calls === 1 ? '' : 's'})` : ''}</div>
+              </div>
+            ) : s.relay_ratio != null && (
+              <div className="small">Equal to {share(s.relay_ratio)} of the gateway. Mostly transit relayed from MCH, with a few direct calls.</div>
+            ))}
+          </div>
+        ))}
+      </div>
+      <p className="small muted" style={{ margin: 0 }}>Imports arrive through Malé. The regional ports mostly receive the same cargo again, relayed from
+        MCH, plus a few direct calls; {s.transit_known ? 'the transit part is not new cargo for the country.' : 'add a “Cargo flow” column (Transit from MCH / Direct call) to split the two exactly.'}</p>
+    </div>
+  )
+}
 
 export function RolesEditor({ id, cfg, ps, set }: { id: string; cfg: Config; ps: PortSettings; set: (p: PortSettings) => void }) {
   const { r, err } = usePort(id, cfg, ps)
