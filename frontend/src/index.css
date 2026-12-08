@@ -1282,6 +1282,14 @@ dl.set-status dd:nth-of-type(1) { font: 700 20px var(--mono); }
 .ak-bar { display: flex; align-items: center; justify-content: space-between; padding: 12px 20px; border-bottom: 1px solid var(--line); margin: 0; min-height: 52px; }
 .ak-live { display: inline-flex; align-items: center; gap: 8px; font: 600 11px var(--mono); letter-spacing: .12em; text-transform: uppercase; color: var(--muted); }
 .ak-live i { width: 8px; height: 8px; border-radius: 50%; background: #22c55e; box-shadow: 0 0 0 3px rgb(34 197 94 / .18); }
+.ak-live.off { color: #f59e0b; }
+.ak-live.off i { background: #f59e0b; box-shadow: 0 0 0 3px rgb(245 158 11 / .2); }
+.ak-setup { display: flex; gap: 14px; align-items: flex-start; max-width: 720px; margin: 28px auto; padding: 18px 20px; border-radius: 14px; border: 1px solid rgb(245 158 11 / .35); background: rgb(245 158 11 / .07); }
+.ak-setup-i { flex: none; display: grid; place-items: center; width: 38px; height: 38px; border-radius: 10px; background: rgb(245 158 11 / .16); color: #f59e0b; }
+.ak-setup b { display: block; font-size: 15px; margin-bottom: 6px; }
+.ak-setup p { margin: 0; color: var(--muted); line-height: 1.6; font-size: 13.5px; }
+.ak-setup p b { display: inline; font-size: inherit; margin: 0; color: var(--text); }
+.ak-setup code { font: 600 12px var(--mono); padding: 1px 6px; border-radius: 6px; background: rgb(127 127 127 / .14); color: var(--text); }
 .ak-live i.on { background: #a78bfa; box-shadow: 0 0 0 3px rgb(167 139 250 / .22); animation: ak-pulse 1.1s ease-in-out infinite; }
 @keyframes ak-pulse { 50% { box-shadow: 0 0 0 7px rgb(167 139 250 / 0); } }
 .ak-new { font-size: 13px; }

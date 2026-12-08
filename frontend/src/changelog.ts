@@ -1,5 +1,8 @@
 // What's new, newest first. Shown in Settings → About.
 export const CHANGELOG: { version: string; date: string; items: string[] }[] = [
+  { version: '2.44.0', date: '2026-12-08', items: [
+    'Ask Claude: when the server has no Anthropic API key yet, the page now says so up front (status “Not set up”) and explains how an administrator switches it on in Render, instead of showing an error after you ask a question.',
+  ] },
   { version: '2.43.0', date: '2026-12-08', items: [
     'New logo everywhere. The MPL mark now appears on the sign-in screen, the welcome briefing, the home screen, the sidebar, the feedback panel, the browser tab and the icon you get when you add the app to a phone or desktop home screen.',
   ] },

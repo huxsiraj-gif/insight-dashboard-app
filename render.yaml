@@ -16,6 +16,8 @@ services:
         value: insight
       - key: SECRET_KEY            # signs login cookies
         generateValue: true
+      - key: ANTHROPIC_API_KEY     # turns on Ask Claude (console.anthropic.com -> API keys)
+        sync: false
       - key: PUBLIC_URL            # the one address people use; visits to this server's own address go there
         value: https://mpl-port-insights.onrender.com
 

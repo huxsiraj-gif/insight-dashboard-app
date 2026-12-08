@@ -295,6 +295,9 @@ export function AskView({ id, cfg }: { id: string; cfg: Config }) {
   const [msgs, setMsgs] = useState<Msg[]>([])
   const [q, setQ] = useState('')
   const [busy, setBusy] = useState(false)
+  const [on, setOn] = useState<boolean | null>(null)
+  useEffect(() => { api.about().then((a) => setOn(a.ask_claude)).catch(() => setOn(null)) }, [])
+  const off = on === false
   const log = useRef<HTMLDivElement>(null)
   const box = useRef<HTMLTextAreaElement>(null)
   useEffect(() => { setMsgs([]) }, [id])
@@ -334,12 +337,20 @@ export function AskView({ id, cfg }: { id: string; cfg: Config }) {
 
       <section className="card ak-chat">
         <header className="ak-bar">
-          <span className="ak-live"><i className={busy ? 'on' : ''} />{busy ? 'Analysing' : 'Ready'}</span>
+          <span className={`ak-live${off ? ' off' : ''}`}><i className={busy ? 'on' : ''} />{busy ? 'Analysing' : off ? 'Not set up' : 'Ready'}</span>
           {msgs.length > 0 && <button className="ghost ak-new" onClick={() => setMsgs([])} disabled={busy}>New conversation</button>}
         </header>
 
         <div className="ak-log" aria-live="polite" ref={log}>
-          {!msgs.length && (
+          {off && !msgs.length && (
+            <div className="ak-setup">
+              <span className="ak-setup-i" aria-hidden><Icon name="chat" size={18} /></span>
+              <div>
+                <b>Ask Claude is not switched on yet</b>
+                <p>It needs an Anthropic API key on the server. An administrator adds it once in Render: open the <code>insight-dashboard-sg</code> service, go to <b>Environment</b>, add <code>ANTHROPIC_API_KEY</code> with a key from console.anthropic.com, and save. The server restarts and this page starts answering. Everything else in the app works without it.</p>
+              </div>
+            </div>)}
+          {!off && !msgs.length && (
             <div className="ak-empty">
               <div className="ak-empty-h">Try one of these</div>
               <div className="ak-sugs">
@@ -374,9 +385,9 @@ export function AskView({ id, cfg }: { id: string; cfg: Config }) {
         <form className="ak-input" onSubmit={(e) => { e.preventDefault(); send(q) }}>
           <textarea ref={box} rows={1} value={q} onChange={(e) => setQ(e.target.value)}
             onKeyDown={(e) => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); send(q) } }}
-            aria-label="Your question"
-            placeholder={`e.g. Which month had the highest ${cfg.measure}, and at which port?`} />
-          <button className="primary ak-send" disabled={busy || !q.trim()} aria-label="Ask"><Icon name="arrow" size={18} /></button>
+            aria-label="Your question" disabled={off}
+            placeholder={off ? 'Ask Claude is not switched on yet' : `e.g. Which month had the highest ${cfg.measure}, and at which port?`} />
+          <button className="primary ak-send" disabled={busy || off || !q.trim()} aria-label="Ask"><Icon name="arrow" size={18} /></button>
         </form>
         <div className="ak-hint"><kbd>Enter</kbd> to ask · <kbd>Shift</kbd> + <kbd>Enter</kbd> for a new line</div>
       </section>

@@ -185,7 +185,7 @@ def _describe(meta: dict) -> dict:
             "preview": records(conv, 20), "duplicates": int(df.duplicated().sum())}
 
 
-APP_VERSION = "2.43.0"
+APP_VERSION = "2.44.0"
 STARTED = time.time()
 
 
@@ -575,7 +575,7 @@ def ask(ds_id: str, req: AskRequest):
     try:
         return _run(ask_mod.ask, ds_id, req.question, req.config, req.history)
     except anthropic.AuthenticationError as e:
-        raise HTTPException(503, "Claude is not set up: the API key or sign-in was rejected.") from e
+        raise HTTPException(503, "Ask Claude could not sign in: the Anthropic API key on the server was rejected. An administrator needs to replace ANTHROPIC_API_KEY in Render.") from e
     except anthropic.RateLimitError as e:
         raise HTTPException(429, "Claude is rate limited right now. Try again shortly.") from e
     except anthropic.APIConnectionError as e:
@@ -584,7 +584,7 @@ def ask(ds_id: str, req: AskRequest):
         raise HTTPException(502, f"Claude API error: {e.message}") from e
     except TypeError as e:  # raised by the client when no credentials are configured
         if "api_key" in str(e) or "auth" in str(e).lower():
-            raise HTTPException(503, "Claude is not set up: set ANTHROPIC_API_KEY or run `ant auth login`.") from e
+            raise HTTPException(503, "Ask Claude is not switched on yet: an administrator needs to add an Anthropic API key (ANTHROPIC_API_KEY) to the server in Render.") from e
         raise
 
 
