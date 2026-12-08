@@ -1,5 +1,8 @@
 // What's new, newest first. Shown in Settings → About.
 export const CHANGELOG: { version: string; date: string; items: string[] }[] = [
+  { version: '2.34.0', date: '2026-12-08', items: [
+    'The search window (Ctrl K or /) is restyled as a command console: a dark header showing how many matches or destinations there are, a larger search field with a clear button, matching words highlighted in each result, a count beside each group, a glowing marker and an “open ↵” label on the selected row, a clearer message when nothing matches, and a footer listing the keys. Search finds the same pages, charts, settings and actions as before.',
+  ] },
   { version: '2.33.0', date: '2026-12-08', items: [
     'Port operations is restyled as an ops room: a header panel naming the tab you are on, with the record count, period, latest month and filters in use, readouts for how many measures are improving or worsening, and numbered tabs in a console bar with a glowing marker. KPI tiles are instruments with monospaced figures, a coloured edge and change chip for the direction, and year-on-year beside them; click a tile to show that measure in the chart. Port insights and each tab’s key points are now signal cards tagged up, down, watch or note.',
   ] },
