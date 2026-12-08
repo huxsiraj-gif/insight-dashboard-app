@@ -2,6 +2,8 @@ import { useEffect, useRef, useState } from 'react'
 import { api, type Alert, type Analysis, type Config, type Dataset, type DatasetDetail, type Row, type SavedItem } from '../api'
 import { fmt, pct, share } from '../format'
 import { Heatmap, Histogram, ScatterPlot } from './Charts'
+import { Icon } from './Icon'
+import { ago } from '../prefs'
 
 // ------------------------------------------------------------------ statistics
 export function StatsView({ id, a, cfg, detail }: { id: string; a: Analysis; cfg: Config; detail: DatasetDetail }) {
@@ -73,43 +75,81 @@ export function DataView({ id, cfg, a, datasets, onCreated, detail, tick }:
   const cols = data?.rows[0] ? Object.keys(data.rows[0]) : Object.keys(a.types)
   const c = a.cleaning
 
+  const pages = data ? Math.max(1, Math.ceil(data.total / size)) : 1
+  const TYPE: Record<string, string> = { number: 'num', date: 'date', category: 'text', text: 'text', boolean: 'y/n' }
+  const steps: [string, number, string][] = [
+    ['duplicates removed', c.duplicates_removed, 'warn'], ['blanks filled', c.missing_filled, 'info'],
+    ['rows dropped', c.rows_dropped, 'bad'], ['outliers excluded', c.outliers_excluded, 'warn'],
+  ]
+
   return (
     <>
+      <section className="pd-hero">
+        <div className="pd-hero-top">
+          <div>
+            <span className="hp-kicker">Port data · table in use</span>
+            <h2>{detail.name}</h2>
+            <span className="pd-sub"><code>{detail.table_name}</code>{detail.source ? <> · from {detail.source}{detail.sheet ? ` → ${detail.sheet}` : ''}</> : null}</span>
+          </div>
+          <div className="pd-reads">
+            <div><b>{detail.rows.toLocaleString()}</b><span>records</span></div>
+            <div><b>{detail.columns}</b><span>columns</span></div>
+            <div><b>{ago(detail.updated)}</b><span>updated</span></div>
+            <div><b>{detail.key_columns.length ? detail.key_columns.join(' + ') : 'none'}</b><span>row key</span></div>
+          </div>
+        </div>
+        <div className="pd-flow" aria-label="Cleaning steps">
+          <div className="pd-node in"><b>{c.rows_in.toLocaleString()}</b><span>rows loaded</span></div>
+          {steps.map(([label, n, tone]) => (
+            <div key={label} className={`pd-node ${n ? tone : 'zero'}`}><b>{n ? n.toLocaleString() : '0'}</b><span>{label}</span></div>))}
+          <div className="pd-node out"><b>{c.rows_out.toLocaleString()}</b><span>rows analysed</span></div>
+        </div>
+      </section>
+
       <div className="card">
-        <header><h2>Rows</h2>
-          <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
-            <input placeholder="Search…" style={{ width: 200 }} value={search} onChange={(e) => { setSearch(e.target.value); setPage(0) }} />
-            <span className="small muted">{data ? `${(page * size + 1).toLocaleString()}–${Math.min(data.total, (page + 1) * size).toLocaleString()} of ${data.total.toLocaleString()}` : ''}</span>
-            <button disabled={page === 0} onClick={() => setPage(page - 1)}>‹</button>
-            <button disabled={!data || (page + 1) * size >= data.total} onClick={() => setPage(page + 1)}>›</button>
+        <header className="pd-bar">
+          <h2>Rows</h2>
+          <label className="pd-search"><Icon name="search" size={16} />
+            <input placeholder="Search every column…" value={search} onChange={(e) => { setSearch(e.target.value); setPage(0) }} aria-label="Search rows" /></label>
+          <span className="pd-count">{data ? <>{(data.total ? page * size + 1 : 0).toLocaleString()}–{Math.min(data.total, (page + 1) * size).toLocaleString()} <i>of</i> {data.total.toLocaleString()}</> : '…'}</span>
+          <div className="pd-pager">
+            <button disabled={page === 0} onClick={() => setPage(0)} aria-label="First page">«</button>
+            <button disabled={page === 0} onClick={() => setPage(page - 1)} aria-label="Previous page">‹</button>
+            <span>{page + 1} / {pages}</span>
+            <button disabled={!data || (page + 1) * size >= data.total} onClick={() => setPage(page + 1)} aria-label="Next page">›</button>
+            <button disabled={!data || (page + 1) * size >= data.total} onClick={() => setPage(pages - 1)} aria-label="Last page">»</button>
           </div>
         </header>
-        <p className="small muted" style={{ marginTop: 0 }}>
-          {c.rows_in.toLocaleString()} rows loaded · {c.duplicates_removed} duplicates removed · {c.missing_filled} blanks filled ·
-          {' '}{c.rows_dropped} rows dropped · {c.outliers_excluded} outliers excluded. Click a header to sort.</p>
-        <div className="scroll"><table>
+        <div className="scroll pd-table"><table>
           <thead><tr>{cols.map((k) => (
-            <th key={k} className="sort" onClick={() => setSort({ col: k, desc: sort.col === k ? !sort.desc : true })}>
-              {k}{sort.col === k ? (sort.desc ? ' ↓' : ' ↑') : ''}</th>))}</tr></thead>
+            <th key={k} className={`sort ${a.types[k] === 'number' ? 'num' : ''} ${sort.col === k ? 'on' : ''}`} onClick={() => setSort({ col: k, desc: sort.col === k ? !sort.desc : true })}>
+              <span>{k}{sort.col === k ? (sort.desc ? ' ↓' : ' ↑') : ''}</span><em>{TYPE[a.types[k]] ?? a.types[k] ?? ''}</em></th>))}</tr></thead>
           <tbody>{data?.rows.map((r, i) => (
             <tr key={i}>{cols.map((k) => {
               const v = r[k]
-              return <td key={k}>{v == null ? <span className="muted">–</span> : a.types[k] === 'date' ? String(v).slice(0, 10)
+              return <td key={k} className={typeof v === 'number' ? 'num' : a.types[k] === 'date' ? 'date' : ''}>{v == null ? <span className="muted">–</span> : a.types[k] === 'date' ? String(v).slice(0, 10)
                 : typeof v === 'number' ? fmt(v, false) : String(v)}</td>
             })}</tr>))}</tbody>
         </table></div>
+        <p className="small muted" style={{ margin: 0 }}>Click a column heading to sort. Blanks show as –.</p>
       </div>
+
       <div className="card">
-        <header><h2>Upload history</h2>
-          <span className="small muted">table <code>{detail.table_name}</code>{detail.key_columns.length ? <> · key {detail.key_columns.map((k) => <code key={k}>{k} </code>)}</> : ' · no key (whole rows compared)'}</span></header>
-        <div className="scroll"><table>
-          <thead><tr><th>When</th><th>File</th><th>Sheet</th><th>Added</th><th>Updated</th><th>Unchanged</th><th>Deleted</th><th>New columns</th></tr></thead>
-          <tbody>{hist.map((h) => (
-            <tr key={h.id}><td>{new Date(h.created * 1000).toLocaleString()}</td><td>{h.file}</td><td>{h.sheet}</td>
-              <td className="good">+{h.report.inserted}</td><td>{h.report.updated}</td><td className="muted">{h.report.unchanged}</td>
-              <td className={h.report.deleted ? 'bad' : 'muted'}>{h.report.deleted}</td><td>{h.report.added_columns.join(', ') || '–'}</td></tr>))}
-          </tbody>
-        </table></div>
+        <header><h2>Upload history</h2><span className="small muted">{hist.length} {hist.length === 1 ? 'upload' : 'uploads'}</span></header>
+        {hist.length === 0 ? <p className="muted small" style={{ margin: 0 }}>No uploads recorded for this table yet.</p> : (
+          <ol className="pd-hist">{hist.map((h) => (
+            <li key={h.id}>
+              <div className="pd-hist-when"><b>{new Date(h.created * 1000).toLocaleDateString([], { day: 'numeric', month: 'short', year: 'numeric' })}</b>
+                <span>{new Date(h.created * 1000).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}</span></div>
+              <div className="pd-hist-file"><b>{h.file}</b><span>sheet {h.sheet}{h.report.added_columns.length ? ` · new columns: ${h.report.added_columns.join(', ')}` : ''}</span></div>
+              <div className="pd-hist-tags">
+                <span className="good">+{h.report.inserted.toLocaleString()} added</span>
+                <span className={h.report.updated ? 'info' : 'zero'}>{h.report.updated.toLocaleString()} updated</span>
+                <span className="zero">{h.report.unchanged.toLocaleString()} same</span>
+                {h.report.deleted > 0 && <span className="bad">−{h.report.deleted.toLocaleString()} deleted</span>}
+              </div>
+            </li>))}
+          </ol>)}
       </div>
       <Combine id={id} datasets={datasets} onCreated={onCreated} />
     </>

@@ -1,5 +1,8 @@
 // What's new, newest first. Shown in Settings → About.
 export const CHANGELOG: { version: string; date: string; items: string[] }[] = [
+  { version: '2.24.0', date: '2026-12-08', items: [
+    'Port data is restyled: a console panel for the table in use (records, columns, last update and row key as readouts) with the cleaning steps shown as a pipeline from rows loaded to rows analysed; a rows toolbar with search, a row count and page buttons; column headings that stay in view and show each column’s type; numbers in a monospaced font; and upload history as a list of cards with added, updated, unchanged and deleted tags.',
+  ] },
   { version: '2.23.0', date: '2026-12-08', items: [
     'Help is now a help centre: a search box that filters everything on the page as you type, quick-jump buttons, Getting started as numbered steps, KPI definitions as cards, recognised column names as grouped chips (matches highlighted), the three roles as cards, and keyboard shortcuts as keycaps, now including Ctrl K, / and Ctrl B.',
   ] },
