@@ -322,6 +322,10 @@ export function HistoryView({ id, a, cfg, applyView, refresh }:
   const [views, setViews] = useState<SavedItem<Config>[]>([])
   const [cmp, setCmp] = useState<string>('')
   const [rule, setRule] = useState({ name: '', metric: 'change', op: '<', threshold: -10 })
+  const snapDefault = () => `${a.kpis.last_label ?? 'Snapshot'} – ${new Date().toLocaleDateString()}`
+  const viewDefault = () => `${cfg.agg} of ${cfg.measure} by ${cfg.period}`
+  const [snapName, setSnapName] = useState('')
+  const [viewName, setViewName] = useState('')
   const load = () => {
     api.items<Snap>(id, 'snapshots').then(setSnaps).catch(() => {})
     api.items<Config>(id, 'views').then(setViews).catch(() => {})
@@ -336,69 +340,136 @@ export function HistoryView({ id, a, cfg, applyView, refresh }:
   const addRule = async () => {
     await api.addAlert(id, { ...rule, name: rule.name || `${METRICS[rule.metric]} ${rule.op} ${rule.threshold}${isPct(rule.metric) ? '%' : ''}`,
       threshold: isPct(rule.metric) ? rule.threshold / 100 : rule.threshold })
+    setRule({ ...rule, name: '' })
     refresh()
   }
+  const saveSnap = async () => {
+    await api.addItem<Snap>(id, 'snapshots', snapName.trim() || snapDefault(), { config: cfg, kpis: a.kpis, insights: a.insights })
+    setSnapName(''); load()
+  }
+  const saveView = async () => {
+    await api.addItem<Config>(id, 'views', viewName.trim() || viewDefault(), cfg)
+    setViewName(''); load()
+  }
+  const fired = a.alerts.filter((r) => r.fired).length
+  const nodata = a.alerts.filter((r) => !r.fired && r.value == null).length
+  const ok = a.alerts.length - fired - nodata
+  const when = (t: number) => new Date(t * 1000)
+  const ruleText = (r: Alert) => `${METRICS[r.metric] ?? r.metric} ${r.op === '<' ? 'below' : 'above'} ${isPct(r.metric) ? pct(r.threshold) : fmt(r.threshold)}`
+  const delta = (then: number | null | undefined, now: number | null | undefined, isP: boolean) => {
+    if (then == null || now == null) return { text: '–', dir: '' }
+    const d = isP ? (now - then) * 100 : then !== 0 ? (now - then) / Math.abs(then) : null
+    if (d == null) return { text: '–', dir: '' }
+    const dir = Math.abs(d) < 1e-9 ? 'flat' : d > 0 ? 'up' : 'down'
+    return { text: isP ? `${d > 0 ? '+' : ''}${d.toFixed(1)} pts` : `${d > 0 ? '+' : ''}${pct(d)}`, dir }
+  }
   return (
-    <>
-      <div className="cols">
-        <div className="card">
-          <header><h2>Snapshots</h2>
-            <button onClick={async () => {
-              const name = prompt('Snapshot name', `${a.kpis.last_label ?? 'Snapshot'} – ${new Date().toLocaleDateString()}`)
-              if (name) { await api.addItem<Snap>(id, 'snapshots', name, { config: cfg, kpis: a.kpis, insights: a.insights }); load() }
-            }}>Save snapshot</button></header>
-          <p className="small muted">A snapshot records today's port figures so you can compare after new statistics are uploaded.</p>
-          <ItemList items={snaps} onPick={(s) => setCmp(s.id)} picked={cmp} onDelete={(s) => api.deleteItem(s.id).then(load)} />
-          {snap && (
-            <table style={{ marginTop: 12 }}>
-              <thead><tr><th>Metric</th><th>{snap.name}</th><th>Now</th><th>Change</th></tr></thead>
-              <tbody>{rowsCmp.map(([k, then, now, isP]) => (
-                <tr key={k}><td>{k}</td><td>{isP ? pct(then) : fmt(then)}</td><td>{isP ? pct(now) : fmt(now)}</td>
-                  <td>{isP ? (then != null && now != null ? `${((now - then) * 100).toFixed(1)} pts` : '–') : pct(then != null && now != null && then !== 0 ? (now - then) / Math.abs(then) : null)}</td></tr>))}</tbody>
-            </table>)}
+    <div className="sa">
+      <section className="sa-hero">
+        <div className="sa-id">
+          <div className="sa-kicker">Snapshots &amp; alerts · watch station</div>
+          <h2>Keep watch on your port figures</h2>
+          <p>Alerts are checked every time port data or filters change. Snapshots freeze today’s figures so you can compare after new statistics arrive.</p>
         </div>
-        <div className="card">
-          <header><h2>Saved views</h2>
-            <button onClick={async () => {
-              const name = prompt('View name', `${cfg.agg} of ${cfg.measure} by ${cfg.period}`)
-              if (name) { await api.addItem<Config>(id, 'views', name, cfg); load() }
-            }}>Save current view</button></header>
-          <p className="small muted">Saves the sidebar settings: port KPI, filters, performance target and cleaning.</p>
-          <ItemList items={views} onPick={(v) => applyView(v.payload)} onDelete={(v) => api.deleteItem(v.id).then(load)} />
+        <div className="sa-reads">
+          <div className={fired ? 'bad' : ''}><b>{fired}</b><span>triggered</span></div>
+          <div className={ok ? 'good' : ''}><b>{ok}</b><span>alerts OK</span></div>
+          <div><b>{snaps.length}</b><span>snapshots</span></div>
+          <div><b>{views.length}</b><span>saved views</span></div>
         </div>
-      </div>
-      <div className="card">
-        <header><h2>Alerts</h2><span className="muted small">checked every time port data or filters change</span></header>
-        <div className="grid2" style={{ gridTemplateColumns: '2fr 2fr 80px 1fr auto', alignItems: 'end' }}>
-          <label>Name<input value={rule.name} placeholder="optional" onChange={(e) => setRule({ ...rule, name: e.target.value })} /></label>
-          <label>When<select value={rule.metric} onChange={(e) => setRule({ ...rule, metric: e.target.value })}>
-            {Object.entries(METRICS).map(([k, v]) => <option key={k} value={k}>{v}</option>)}</select></label>
-          <label>is<select value={rule.op} onChange={(e) => setRule({ ...rule, op: e.target.value })}><option>{'<'}</option><option>{'>'}</option></select></label>
-          <label>{isPct(rule.metric) ? 'Threshold (%)' : 'Threshold'}<input type="number" value={rule.threshold} onChange={(e) => setRule({ ...rule, threshold: Number(e.target.value) })} /></label>
-          <button className="primary" onClick={addRule}>Add alert</button>
-        </div>
-        <table style={{ marginTop: 12 }}>
-          <thead><tr><th>Alert</th><th>Current value</th><th>Status</th><th /></tr></thead>
-          <tbody>{a.alerts.map((r: Alert) => (
-            <tr key={r.id}><td>{r.name}</td><td>{isPct(r.metric) ? pct(r.value) : fmt(r.value)}</td>
-              <td><span className={`badge ${r.fired ? 'fired' : ''}`}>{r.fired ? 'Triggered' : r.value == null ? 'No data' : 'OK'}</span></td>
-              <td><button className="ghost" onClick={() => api.deleteItem(r.id).then(refresh)}>✕</button></td></tr>))}
-            {!a.alerts.length && <tr><td colSpan={4} className="muted">No alerts yet.</td></tr>}</tbody>
-        </table>
-      </div>
-    </>
-  )
-}
+      </section>
 
-function ItemList<T>({ items, onPick, onDelete, picked }: { items: SavedItem<T>[]; onPick: (i: SavedItem<T>) => void; onDelete: (i: SavedItem<T>) => void; picked?: string }) {
-  if (!items.length) return <p className="muted small">None saved yet.</p>
-  return (
-    <table><tbody>{items.map((it) => (
-      <tr key={it.id} style={picked === it.id ? { fontWeight: 600 } : undefined}>
-        <td><button className="ghost" style={{ padding: 0 }} onClick={() => onPick(it)}>{it.name}</button></td>
-        <td className="muted small">{new Date(it.created * 1000).toLocaleString()}</td>
-        <td><button className="ghost" onClick={() => onDelete(it)}>✕</button></td>
-      </tr>))}</tbody></table>
+      <section className="card sa-alerts">
+        <header><h2><Icon name="bell" size={18} /> Alerts</h2><span className="muted small">{a.alerts.length ? `${a.alerts.length} rule${a.alerts.length > 1 ? 's' : ''}` : 'no rules yet'}</span></header>
+        <div className="sa-board">
+          {a.alerts.map((r: Alert) => {
+            const st = r.fired ? 'fired' : r.value == null ? 'none' : 'ok'
+            return (
+              <div key={r.id} className={`sa-alert ${st}`}>
+                <span className="sa-light" aria-hidden />
+                <div className="sa-alert-main">
+                  <b>{r.name}</b>
+                  <span>{ruleText(r)}</span>
+                </div>
+                <div className="sa-val">
+                  <b>{r.value == null ? '–' : isPct(r.metric) ? pct(r.value) : fmt(r.value)}</b>
+                  <span className="sa-st">{st === 'fired' ? 'Triggered' : st === 'none' ? 'No data' : 'OK'}</span>
+                </div>
+                <button className="ghost sa-x" aria-label={`Delete alert ${r.name}`} onClick={() => api.deleteItem(r.id).then(refresh)}>✕</button>
+              </div>)
+          })}
+          {!a.alerts.length && <div className="sa-empty">No alerts yet. Build one below, for example “Change vs previous below −10%”.</div>}
+        </div>
+        <div className="sa-build">
+          <div className="sa-build-h">New alert</div>
+          <div className="sa-sentence">
+            <span>Alert me when</span>
+            <select aria-label="Metric" value={rule.metric} onChange={(e) => setRule({ ...rule, metric: e.target.value })}>
+              {Object.entries(METRICS).map(([k, v]) => <option key={k} value={k}>{v}</option>)}</select>
+            <span>is</span>
+            <select aria-label="Comparison" value={rule.op} onChange={(e) => setRule({ ...rule, op: e.target.value })}>
+              <option value="<">below</option><option value=">">above</option></select>
+            <span className="sa-num"><input aria-label={isPct(rule.metric) ? 'Threshold (%)' : 'Threshold'} type="number" value={rule.threshold}
+              onChange={(e) => setRule({ ...rule, threshold: Number(e.target.value) })} />{isPct(rule.metric) && <em>%</em>}</span>
+            <input aria-label="Alert name (optional)" className="sa-name" value={rule.name} placeholder="Name (optional)" onChange={(e) => setRule({ ...rule, name: e.target.value })} />
+            <button className="primary" onClick={addRule}>Add alert</button>
+          </div>
+        </div>
+      </section>
+
+      <div className="cols sa-cols">
+        <section className="card">
+          <header><h2>Snapshots</h2><span className="muted small">click one to compare with now</span></header>
+          <form className="sa-save" onSubmit={(e) => { e.preventDefault(); saveSnap() }}>
+            <input aria-label="Snapshot name" value={snapName} placeholder={snapDefault()} onChange={(e) => setSnapName(e.target.value)} />
+            <button className="primary">Save snapshot</button>
+          </form>
+          {!snaps.length ? <p className="sa-empty">None saved yet. A snapshot records today’s port figures.</p> : (
+            <ol className="sa-tl">{snaps.map((s) => (
+              <li key={s.id} className={cmp === s.id ? 'on' : ''}>
+                <button className="sa-tl-main" onClick={() => setCmp(cmp === s.id ? '' : s.id)} aria-pressed={cmp === s.id}>
+                  <b>{s.name}</b>
+                  <span>{when(s.created).toLocaleDateString()} · {when(s.created).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })} · {s.payload.config?.measure ?? ''}</span>
+                </button>
+                <button className="ghost sa-x" aria-label={`Delete snapshot ${s.name}`} onClick={() => { if (cmp === s.id) setCmp(''); api.deleteItem(s.id).then(load) }}>✕</button>
+              </li>))}</ol>)}
+          {snap && (
+            <div className="sa-cmp">
+              <div className="sa-cmp-h"><span>{snap.name}</span><Icon name="arrow" size={14} /><span>now</span></div>
+              <table>
+                <thead><tr><th>Metric</th><th>Then</th><th>Now</th><th>Change</th></tr></thead>
+                <tbody>{rowsCmp.map(([k, then, now, isP]) => {
+                  const d = delta(then, now, isP)
+                  return (
+                    <tr key={k}><td>{k}</td><td>{isP ? pct(then) : fmt(then)}</td><td>{isP ? pct(now) : fmt(now)}</td>
+                      <td><span className={`sa-d ${d.dir}`}>{d.dir === 'up' ? '▲ ' : d.dir === 'down' ? '▼ ' : ''}{d.text}</span></td></tr>)
+                })}</tbody>
+              </table>
+            </div>)}
+        </section>
+
+        <section className="card">
+          <header><h2>Saved views</h2><span className="muted small">click to apply</span></header>
+          <form className="sa-save" onSubmit={(e) => { e.preventDefault(); saveView() }}>
+            <input aria-label="View name" value={viewName} placeholder={viewDefault()} onChange={(e) => setViewName(e.target.value)} />
+            <button className="primary">Save current view</button>
+          </form>
+          {!views.length ? <p className="sa-empty">None saved yet. A view saves the sidebar settings: port KPI, filters, performance target and cleaning.</p> : (
+            <div className="sa-views">{views.map((v) => (
+              <div key={v.id} className="sa-view">
+                <button className="sa-view-main" onClick={() => applyView(v.payload)}>
+                  <b>{v.name}</b>
+                  <span className="sa-tags">
+                    <code>{v.payload.agg}</code><code>{v.payload.measure}</code><code>{v.payload.period}</code>
+                    {v.payload.segment_col && <code>by {v.payload.segment_col}</code>}
+                  </span>
+                  <span className="sa-apply">Apply <Icon name="arrow" size={13} /></span>
+                </button>
+                <button className="ghost sa-x" aria-label={`Delete view ${v.name}`} onClick={() => api.deleteItem(v.id).then(load)}>✕</button>
+              </div>))}</div>)}
+        </section>
+      </div>
+    </div>
   )
 }
 
