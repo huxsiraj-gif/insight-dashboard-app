@@ -1,6 +1,7 @@
 // What's new, newest first. Shown in Settings → About.
 export const CHANGELOG: { version: string; date: string; items: string[] }[] = [
   { version: '2.4.1', date: '2026-12-08', items: [
+    'Vessel agent column recognised: volumes and calls by agent, and how much the top agents handle.',
     'Container vessels (TEU, unload + load) and non-container vessels (freight tonnes) are analysed separately: calls, TEU per container call, tonnes per non-container call and median port time for each, plus a “Cargo class” breakdown.',
     'Column names with underscores (Unload_TEUS, Load_TEUS, 20_unload_unit…) are now recognised, so voyage-wise throughput files show TEU, containers and the import/export split.',
     'The start screen counts the seconds while the server wakes.',

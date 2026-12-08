@@ -76,6 +76,7 @@ def test_voyage_file_with_underscored_columns():
     df = pd.DataFrame({
         "vessel_name": ["MSS Galena", "Niumath"], "arrival_at": pd.to_datetime(["2026-01-02 06:00", "2026-01-05 06:00"]),
         "vessel_type": ["Container Vessel", "General Cargo Vessel"], "sourceport_name": ["Colombo", "Tuticorin"],
+        "agent_name": ["MSSC", "Lily Shipping"],
         "Non_cont_Unload_Freight_Ton": [0, 450], "20_unload_unit": [300, 0], "40_unload_unit": [100, 0],
         "Unload_TEUS": [500, 0], "20_load_unit": [280, 0], "40_load_unit": [90, 0], "Load_TEUS": [460, 0],
         "Throughput": [960, 0], "departed_at": pd.to_datetime(["2026-01-07 06:00", "2026-01-07 18:00"]),
@@ -97,3 +98,5 @@ def test_voyage_file_with_underscored_columns():
     assert k["turn_cont_h"]["value"] == 120 and k["turn_noncont_h"]["value"] == 60
     text = " ".join(i["text"] for i in r["insights"])
     assert "Container vessels: 1 calls, 960 TEU" in text and "Non-container vessels: 1 calls, 450 freight tonnes" in text
+    assert r["roles"]["agent"] == "agent_name"
+    assert [x["name"] for x in next(b for b in r["breakdowns"] if b["by"] == "agent")["rows"]] == ["MSSC", "Lily Shipping"]

@@ -26,6 +26,7 @@ ROLES: dict[str, tuple[str, str, str]] = {
     "berth":       ("Berth", "category", r"berth|wharf|jetty|quay"),
     "vessel":      ("Vessel name", "any", r"vessel.*name|ship.*name|^vessel$|^ship$|imo|call ?sign|voyage"),
     "vessel_type": ("Vessel type", "category", r"(vessel|ship).*(type|category|class)|^type$"),
+    "agent":       ("Vessel agent", "category", r"agent"),
     "commodity":   ("Commodity / cargo type", "category", r"commodit|cargo.*(type|cat)|goods|product"),
     "direction":   ("Import / export", "category", r"import|export|direction|trade|movement|in ?/ ?out"),
     "flow":        ("Cargo flow (international / transit)", "category", r"cargo ?flow|^flow$|transit|trans-?ship|routing"),
@@ -56,7 +57,7 @@ def detect(types: dict[str, str], df: pd.DataFrame) -> dict:
     used: set[str] = set()
     roles: dict = {}
     order = ["arrival", "berthing", "departure", "teu", "boxes", "moves", "crane_hours", "dwell", "grt",
-             "tonnes", "calls", "revenue", "flow", "terminal", "berth", "vessel_type", "commodity", "direction",
+             "tonnes", "calls", "revenue", "flow", "agent", "terminal", "berth", "vessel_type", "commodity", "direction",
              "port", "vessel", "date"]
     for role in order:
         _, kind, pat = ROLES[role]
@@ -181,7 +182,7 @@ def frame(df: pd.DataFrame, roles: dict) -> pd.DataFrame:
     f = pd.DataFrame(index=df.index)
     when = roles.get("berthing") or roles.get("arrival") or roles.get("departure") or roles.get("date")
     f["when"] = pd.to_datetime(df[when], errors="coerce") if when else pd.NaT
-    for k in ("port", "terminal", "berth", "vessel", "vessel_type", "commodity", "direction", "flow"):
+    for k in ("port", "terminal", "berth", "vessel", "vessel_type", "agent", "commodity", "direction", "flow"):
         if roles.get(k):
             f[k] = df[roles[k]].astype("string").str.strip()
     for k in ("teu", "boxes", "tonnes", "revenue"):
@@ -346,7 +347,7 @@ def analyze(ds_id: str, filters: dict[str, list[str]], period: str, roles_in: di
 
     # breakdowns
     breakdowns = []
-    for dim in ("port_type", "cargo_class", "port", "terminal", "berth", "vessel_type", "commodity", "direction", "flow"):
+    for dim in ("port_type", "cargo_class", "port", "terminal", "berth", "vessel_type", "agent", "commodity", "direction", "flow"):
         if dim not in f or f[dim].nunique() < 1:
             continue
         rows = []
@@ -617,6 +618,12 @@ def insights(r: dict, period: str) -> list[dict]:
     for b in r["breakdowns"]:
         if b["by"] == "port" and any(x["by"] == "port_type" for x in r["breakdowns"]):
             continue   # already said, in MPL's own terms
+        if b["by"] == "agent" and len(b["rows"]) >= 5 and b["rows"][0].get("share"):
+            top5 = sum(x.get("share") or 0 for x in b["rows"][:5])
+            unit = {"teu": "TEU", "tonnes": "tonnes", "calls": "vessel calls", "revenue": "revenue"}.get(b["sort"], "")
+            add("info", f"Vessel agents: {b['rows'][0]['name']} handles {b['rows'][0]['share']:.0%} of {unit}; the top five "
+                f"agents together {top5:.0%} (of {b['count']} agents).")
+            continue
         if b["by"] in ("port", "terminal", "commodity", "vessel_type") and b["rows"] and b["rows"][0].get("share"):
             top = b["rows"][0]
             unit = {"teu": "TEU", "tonnes": "tonnes", "calls": "vessel calls", "revenue": "revenue"}.get(b["sort"], "")
