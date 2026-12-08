@@ -194,6 +194,14 @@ def frame(df: pd.DataFrame, roles: dict) -> pd.DataFrame:
     per_call = bool(roles.get("arrival") or roles.get("berthing") or roles.get("departure") or roles.get("vessel"))
     if "calls" not in f and per_call:
         f["calls"] = 1.0
+    # one row per voyage with both TEU and tonnes: container vessels are measured in TEU (unload + load),
+    # non-container vessels in freight tonnes, so the two are analysed apart
+    if per_call and "teu" in f and "tonnes" in f:
+        cont = f["teu"].fillna(0) > 0
+        if "boxes" in f:
+            cont |= f["boxes"].fillna(0) > 0
+        f["cargo_class"] = pd.Series(np.where(cont, "Containerised", np.where(f["tonnes"].fillna(0) > 0,
+                                     "Non-containerised", "No cargo recorded")), index=f.index).astype("string")
     src = f["port"] if "port" in f else f["terminal"] if "terminal" in f else None
     if src is not None:
         kinds = src.map(port_type)
@@ -216,10 +224,14 @@ def frame(df: pd.DataFrame, roles: dict) -> pd.DataFrame:
 # metric key -> (label, unit, higher is better?)
 METRICS: dict[str, tuple[str, str, bool | None]] = {
     "calls": ("Vessel calls", "", True),
+    "cont_calls": ("Container vessel calls", "", True),
+    "noncont_calls": ("Non-container vessel calls", "", True),
     "teu": ("TEU handled", "TEU", True),
     "boxes": ("Containers", "boxes", True),
     "tonnes": ("Cargo tonnes", "t", True),
     "turn_h": ("Avg turnaround", "h", False),
+    "turn_cont_h": ("Port time, container vessels (median)", "h", False),
+    "turn_noncont_h": ("Port time, non-container vessels (median)", "h", False),
     "wait_h": ("Avg waiting at anchorage", "h", False),
     "berth_h": ("Avg time at berth", "h", False),
     "occupancy": ("Berth occupancy", "%", None),
@@ -253,7 +265,19 @@ def _measures(g: pd.DataFrame, hours: float | None, berths: int | None) -> dict:
         bh = total("berth_h")
         out["occupancy"] = bh / (hours * berths) if bh is not None else None
     calls = out.get("calls")
-    if calls:
+    if "cargo_class" in g:
+        cc, nc = g["cargo_class"] == "Containerised", g["cargo_class"] == "Non-containerised"
+        cw = g["calls"] if "calls" in g else pd.Series(1.0, index=g.index)
+        out["cont_calls"], out["noncont_calls"] = float(cw[cc].sum()), float(cw[nc].sum())
+        if out["cont_calls"] and out.get("teu") is not None:
+            out["teu_per_call"] = out["teu"] / out["cont_calls"]
+        if out["noncont_calls"]:
+            out["tonnes_per_call"] = float(g.loc[nc, "tonnes"].sum()) / out["noncont_calls"]
+        if "turn_h" in g:   # medians: a few vessels lie in port for weeks
+            for key, m in (("turn_cont_h", cc), ("turn_noncont_h", nc)):
+                v = g.loc[m, "turn_h"].dropna()
+                out[key] = float(v.median()) if len(v) else None
+    elif calls:
         out["teu_per_call"] = out["teu"] / calls if out.get("teu") is not None else None
         out["tonnes_per_call"] = out["tonnes"] / calls if out.get("tonnes") is not None else None
     if out.get("revenue") is not None:
@@ -314,13 +338,15 @@ def analyze(ds_id: str, filters: dict[str, list[str]], period: str, roles_in: di
         prev = s[-2] if len(s) > 1 else None
         step = 12 if period == "month" else 4 if period == "quarter" else 52 if period == "week" else 1 if period == "year" else None
         yo = s[-1 - step] if step and len(s) > step else None
+        if "cargo_class" in f:
+            label = {"teu_per_call": "TEU per container call", "tonnes_per_call": "Tonnes per non-container call"}.get(key, label)
         kpis.append({"key": key, "label": label, "unit": unit, "up_good": up_good, "value": overall[key],
                      "last": last, "last_label": labels[-1] if labels else None,
                      "change": A.pct(last, prev), "yoy": A.pct(last, yo), "spark": s[-24:]})
 
     # breakdowns
     breakdowns = []
-    for dim in ("port_type", "port", "terminal", "berth", "vessel_type", "commodity", "direction", "flow"):
+    for dim in ("port_type", "cargo_class", "port", "terminal", "berth", "vessel_type", "commodity", "direction", "flow"):
         if dim not in f or f[dim].nunique() < 1:
             continue
         rows = []
@@ -337,7 +363,7 @@ def analyze(ds_id: str, filters: dict[str, list[str]], period: str, roles_in: di
             rows.sort(key=lambda r: PORT_TYPE_ORDER.index(r["name"]) if r["name"] in PORT_TYPE_ORDER else 99)
             for r in rows:
                 r["ports"] = sorted(f.loc[f["port_type"] == r["name"], "port" if "port" in f else "terminal"].dropna().unique().tolist())
-        label = "Port type" if dim == "port_type" else ROLES[dim][0]
+        label = {"port_type": "Port type", "cargo_class": "Cargo class"}.get(dim) or ROLES[dim][0]
         breakdowns.append({"by": dim, "label": label, "column": roles.get(dim) if dim != "port_type" else roles.get("port") or roles.get("terminal"), "sort": first,
                            "rows": rows[:50], "count": len(rows)})
 
@@ -513,6 +539,29 @@ def _structure(r: dict, add) -> None:
             f"terminal or local harbour: {', '.join((rows['Other'].get('ports') or [])[:4])}.")
 
 
+def _classes(r: dict, k: dict, add, trend) -> None:
+    """Container vessels (TEU) and non-container vessels (freight tonnes), each on its own terms."""
+    def v(key):
+        return k[key]["value"] if key in k else None
+    cc, nc = v("cont_calls") or 0, v("noncont_calls") or 0
+    if cc:
+        add("info", f"Container vessels: {cc:,.0f} calls, {v('teu') or 0:,.0f} TEU (unload + load)"
+            + (f", {v('teu_per_call'):,.0f} TEU per call" if v("teu_per_call") else "")
+            + (f", median port time {_h(v('turn_cont_h'))}" if v("turn_cont_h") else "") + ".")
+    if nc:
+        add("info", f"Non-container vessels: {nc:,.0f} calls"
+            + (f", {v('tonnes_per_call'):,.0f} freight tonnes per call" if v("tonnes_per_call") else "")
+            + (f", median port time {_h(v('turn_noncont_h'))}" if v("turn_noncont_h") else "") + ".")
+    for key, noun in (("turn_cont_h", "Median port time of container vessels"),
+                      ("turn_noncont_h", "Median port time of non-container vessels")):
+        x = k.get(key)
+        if x and x["last"] is not None and x["value"] and x["last"] > 1.5 * x["value"]:
+            add("warn", f"{noun} was {_h(x['last'])} in {x['last_label']}, against {_h(x['value'])} over the whole "
+                f"period: vessels are staying much longer in port.")
+        trend(key, noun)
+    trend("teu_per_call", "TEU per container call")
+
+
 def insights(r: dict, period: str) -> list[dict]:
     out: list[dict] = []
     k = {x["key"]: x for x in r["kpis"]}
@@ -535,7 +584,9 @@ def insights(r: dict, period: str) -> list[dict]:
     if "teu" not in k:
         trend("tonnes", "Cargo tonnage")
     trend("calls", "Vessel calls")
-    if "turn_h" in k:
+    if "cont_calls" in k:
+        _classes(r, k, add, trend)
+    elif "turn_h" in k:
         x = k["turn_h"]
         add("info", f"Average vessel turnaround is {_h(x['value'])}"
             + (f"; in {x['last_label']} it was {_h(x['last'])}" if x["last"] is not None else "") + ".")

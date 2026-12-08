@@ -89,3 +89,11 @@ def test_voyage_file_with_underscored_columns():
     k = {x["key"]: x["value"] for x in r["kpis"]}
     assert k["teu"] == 960 and k["tonnes"] == 450 and k["calls"] == 2
     assert r["split"] and r["split"][0]["import"] == 500 and r["split"][0]["export"] == 460
+    cls = {x["name"]: x for x in next(b for b in r["breakdowns"] if b["by"] == "cargo_class")["rows"]}
+    assert set(cls) == {"Containerised", "Non-containerised"}
+    k = {x["key"]: x for x in r["kpis"]}
+    assert k["teu_per_call"]["value"] == 960 and k["teu_per_call"]["label"] == "TEU per container call"
+    assert k["tonnes_per_call"]["value"] == 450 and k["cont_calls"]["value"] == 1
+    assert k["turn_cont_h"]["value"] == 120 and k["turn_noncont_h"]["value"] == 60
+    text = " ".join(i["text"] for i in r["insights"])
+    assert "Container vessels: 1 calls, 960 TEU" in text and "Non-container vessels: 1 calls, 450 freight tonnes" in text

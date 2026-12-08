@@ -20,7 +20,9 @@ export function fmtUnit(v: number | null | undefined, unit: string) {
 }
 
 const COLS: [string, string, string][] = [
-  ['calls', 'Calls', ''], ['teu', 'TEU', ''], ['tonnes', 'Tonnes', ''], ['turn_h', 'Avg turnaround', 'h'],
+  ['calls', 'Calls', ''], ['cont_calls', 'Container calls', ''], ['noncont_calls', 'Non-container calls', ''],
+  ['teu', 'TEU', ''], ['tonnes', 'Tonnes', ''], ['turn_cont_h', 'Container port time (median)', 'h'],
+  ['turn_noncont_h', 'Non-container port time (median)', 'h'], ['turn_h', 'Avg turnaround', 'h'],
   ['wait_h', 'Avg waiting', 'h'], ['berth_h', 'Avg at berth', 'h'], ['occupancy', 'Occupancy', '%'],
   ['productivity', 'Moves / crane h', 'moves/h'], ['dwell', 'Avg dwell', 'days'], ['revenue', 'Revenue', ''],
   ['share', 'Share', '%'],
