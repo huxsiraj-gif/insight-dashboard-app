@@ -2206,3 +2206,46 @@ dl.set-status dd:nth-of-type(1) { font: 700 20px var(--mono); }
 .so-who .so-av { color: #fff; font-size: 14px; }
 .so-foot .ghost { border: 1px solid var(--line); background: var(--panel-2); color: var(--text); }
 .so-foot .ghost:hover:not(:disabled) { border-color: var(--accent); }
+
+/* sidebar header: brand, crew card, look panel (2.38.0) */
+.brand-tile { flex: none; position: relative; width: 38px; height: 38px; border-radius: 12px; display: grid; place-items: center;
+  background: linear-gradient(135deg, rgb(56 189 248 / .22), rgb(99 102 241 / .18)); border: 1px solid rgb(120 160 220 / .28);
+  box-shadow: 0 0 0 4px rgb(56 189 248 / .06), 0 8px 20px -10px #38bdf8; }
+.brand-tile img { width: 28px; height: 28px; border-radius: 8px; }
+.nav .brand > div span { display: block; margin-top: 3px; font: 600 9.5px var(--mono); letter-spacing: .12em; text-transform: uppercase; color: #6b80a3; }
+.nav .brand > div b { font-size: 15.5px; letter-spacing: -.01em; }
+
+.nav .nav-tools { gap: 8px; padding-bottom: 14px; }
+.crew { --role: #38bdf8; position: relative; padding: 10px 8px 10px 10px; border-radius: 14px; gap: 10px;
+  background: linear-gradient(135deg, color-mix(in srgb, var(--role) 12%, transparent), rgb(255 255 255 / .02));
+  border: 1px solid color-mix(in srgb, var(--role) 26%, rgb(120 160 220 / .14)); }
+.crew.r-admin { --role: #a78bfa; } .crew.r-editor { --role: #38bdf8; } .crew.r-viewer { --role: #34d399; }
+.crew.r-shared { --role: #94a3b8; } .crew.r-open { --role: #64748b; }
+.crew .avatar { position: relative; width: 36px; height: 36px; font: 700 13px var(--mono); letter-spacing: .02em; color: #fff;
+  background: linear-gradient(135deg, var(--role), color-mix(in srgb, var(--role) 45%, #1e3a8a)); box-shadow: 0 6px 16px -8px var(--role); }
+.crew .avatar .icon { margin: 0; }
+.crew-dot { position: absolute; right: -1px; bottom: -1px; width: 10px; height: 10px; border-radius: 50%; background: #34d399;
+  border: 2px solid #0c1a33; box-shadow: 0 0 8px #34d399; }
+.crew .who { gap: 3px; }
+.crew .who b { font-size: 13.5px; color: #f1f6ff; }
+.crew .who:hover b { color: #fff; text-decoration: underline; text-decoration-color: var(--role); text-underline-offset: 3px; }
+.crew .crew-role { align-self: flex-start; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+  font: 600 9.5px var(--mono) !important; letter-spacing: .1em; text-transform: uppercase; color: var(--role) !important;
+  padding: 2px 6px; border-radius: 5px; background: color-mix(in srgb, var(--role) 14%, transparent); }
+.crew .signout { flex: none; width: 32px; height: 32px; padding: 0; justify-content: center; border-radius: 10px;
+  border: 1px solid rgb(120 160 220 / .2); background: rgb(255 255 255 / .03); color: #8ea3c2; }
+.crew .signout .icon { margin: 0; }
+.crew .signout:hover { color: #fff; border-color: transparent; background: linear-gradient(135deg, #ef4444, #e11d48); box-shadow: 0 6px 14px -6px #ef4444; }
+
+.look { flex-direction: column; align-items: stretch; gap: 6px; padding: 8px 10px; border-radius: 14px;
+  background: rgb(255 255 255 / .025); border: 1px solid rgb(120 160 220 / .14); }
+.look-row { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+.look-l { font: 600 9.5px var(--mono); letter-spacing: .14em; text-transform: uppercase; color: #6b80a3; }
+.nav .look .segmented.icons { padding: 2px; gap: 2px; border-radius: 9px; background: rgb(2 8 20 / .5); border-color: rgb(120 160 220 / .18); }
+.nav .look .segmented.icons button { padding: 4px 9px; border-radius: 7px; border: 0; }
+.nav .look .segmented.icons button.on { color: #fff; background: linear-gradient(135deg, var(--accent), color-mix(in srgb, var(--accent) 60%, #38bdf8));
+  box-shadow: 0 4px 12px -4px var(--accent); }
+.nav .look .dots { gap: 8px; }
+.nav .look .dots button { width: 18px; height: 18px; border: 0; background: var(--dot); box-shadow: 0 0 0 1px rgb(255 255 255 / .12); transition: transform .12s; }
+.nav .look .dots button:hover { transform: scale(1.12); }
+.nav .look .dots button.on { box-shadow: 0 0 0 2px #0c1a33, 0 0 0 4px var(--dot), 0 0 12px var(--dot); }

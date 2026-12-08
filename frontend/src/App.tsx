@@ -336,7 +336,7 @@ function Dashboard({ canLogout, onLogout, me, onSignedOut }: { canLogout: boolea
       {pending && <ImportDialog preview={pending} datasets={datasets ?? []} onClose={() => setPending(null)} onDone={imported} />}
       <nav className={`nav ${navOpen ? 'open' : ''}`}>
         <div className="brand">
-          <img src="/favicon.svg" alt="" width={30} height={30} />
+          <span className="brand-tile"><img src="/favicon.svg" alt="" width={30} height={30} /></span>
           <div><b>MPL Port Insights</b><span>Maldives Ports Limited</span></div>
           <button className="ghost quick-mode" aria-label="Switch light or dark" title="Switch light or dark"
             onClick={() => setPrefs({ mode: resolvedMode(prefs) === 'dark' ? 'light' : 'dark' })}>
@@ -344,26 +344,37 @@ function Dashboard({ canLogout, onLogout, me, onSignedOut }: { canLogout: boolea
           <button className="ghost menu" aria-label="Menu" onClick={() => setNavOpen(!navOpen)}><Icon name="menu" /></button>
         </div>
         <div className="nav-tools">
-          <div className="account">
-            <span className="avatar"><Icon name="user" size={16} /></span>
+          <div className={`account crew r-${me && canLogout ? (me.shared ? 'shared' : me.role) : 'open'}`}>
+            <span className="avatar">
+              {me && canLogout && !me.shared && me.name.trim()
+                ? me.name.trim().split(/\s+/).slice(0, 2).map((w) => w[0]?.toUpperCase()).join('')
+                : <Icon name="user" size={16} />}
+              {me && canLogout && <i className="crew-dot" aria-hidden="true" />}
+            </span>
             <button className="who" title="My account" onClick={() => { sessionStorage.setItem('insight:settings', 'My account'); window.dispatchEvent(new CustomEvent('insight:settings', { detail: 'My account' })); go('Settings') }}>
-              <b>{me && canLogout ? me.name : 'Open access'}</b>
-              <span>{me && canLogout ? (me.shared ? 'Shared password' : me.role_label + (me.role === 'viewer' && me.locations?.length ? ` · ${me.locations.length === 1 ? me.locations[0] : `${me.locations.length} locations`}` : '')) : 'No password set'}</span></button>
+              <b title={me && canLogout ? me.name : undefined}>{me && canLogout ? me.name : 'Open access'}</b>
+              <span className="crew-role">{me && canLogout ? (me.shared ? 'Shared password' : me.role_label + (me.role === 'viewer' && me.locations?.length ? ` · ${me.locations.length === 1 ? me.locations[0] : `${me.locations.length} locations`}` : '')) : 'No password set'}</span></button>
             {canLogout
               ? <button className="ghost signout" title="Sign out" aria-label="Sign out" onClick={signOut}>
                   <Icon name="logout" size={16} /></button>
               : <span className="small muted" title="Set APP_PASSWORD on the server to require sign-in">—</span>}
           </div>
-          <div className="appearance-quick">
-            <div className="segmented icons" role="group" aria-label="Mode">
-              {([['system', 'auto', 'Match device'], ['light', 'sun', 'Light'], ['dark', 'moon', 'Dark']] as const).map(([m, ic, label]) => (
-                <button key={m} className={prefs.mode === m ? 'on' : ''} title={label} aria-label={label} onClick={() => setPrefs({ mode: m })}>
-                  <Icon name={ic} size={15} /></button>))}
+          <div className="appearance-quick look">
+            <div className="look-row">
+              <span className="look-l">Mode</span>
+              <div className="segmented icons" role="group" aria-label="Mode">
+                {([['system', 'auto', 'Match device'], ['light', 'sun', 'Light'], ['dark', 'moon', 'Dark']] as const).map(([m, ic, label]) => (
+                  <button key={m} className={prefs.mode === m ? 'on' : ''} title={label} aria-label={label} aria-pressed={prefs.mode === m} onClick={() => setPrefs({ mode: m })}>
+                    <Icon name={ic} size={15} /></button>))}
+              </div>
             </div>
-            <div className="dots" role="group" aria-label="Colour theme">
-              {ACCENTS.map((a) => (
-                <button key={a.id} title={a.name} aria-label={a.name} className={prefs.accent === a.id ? 'on' : ''}
-                  style={{ background: resolvedMode(prefs) === 'dark' ? a.dark : a.light }} onClick={() => setPrefs({ accent: a.id })} />))}
+            <div className="look-row">
+              <span className="look-l">Theme</span>
+              <div className="dots" role="group" aria-label="Colour theme">
+                {ACCENTS.map((a) => (
+                  <button key={a.id} title={a.name} aria-label={a.name} aria-pressed={prefs.accent === a.id} className={prefs.accent === a.id ? 'on' : ''}
+                    style={{ ['--dot' as string]: resolvedMode(prefs) === 'dark' ? a.dark : a.light }} onClick={() => setPrefs({ accent: a.id })} />))}
+              </div>
             </div>
           </div>
         </div>

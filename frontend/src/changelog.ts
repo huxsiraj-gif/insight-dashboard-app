@@ -1,5 +1,8 @@
 // What's new, newest first. Shown in Settings → About.
 export const CHANGELOG: { version: string; date: string; items: string[] }[] = [
+  { version: '2.38.0', date: '2026-12-08', items: [
+    'The top of the sidebar is restyled: the logo sits in a glowing tile; your account is a crew card with your initials, a green online light and a role badge coloured by access (administrator, editor, viewer or shared), with a sign-out button that turns red on hover; and mode and colour theme are a small labelled Look panel, so all four colour dots now fit instead of the last one being cut off.',
+  ] },
   { version: '2.37.0', date: '2026-12-08', items: [
     'Signing out now asks in the app’s own console-style window instead of the browser’s plain box: it shows who is signed in and their access, notes that appearance and saved choices stay on this device and that port data is not affected, and offers Stay signed in or Sign out (Enter signs out, Esc stays). It is used everywhere you can sign out: the home screen, the sidebar, search and Settings → My account.',
   ] },
