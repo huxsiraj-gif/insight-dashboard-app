@@ -1,5 +1,8 @@
 // What's new, newest first. Shown in Settings → About.
 export const CHANGELOG: { version: string; date: string; items: string[] }[] = [
+  { version: '2.43.0', date: '2026-12-08', items: [
+    'New logo everywhere. The MPL mark now appears on the sign-in screen, the welcome briefing, the home screen, the sidebar, the feedback panel, the browser tab and the icon you get when you add the app to a phone or desktop home screen.',
+  ] },
   { version: '2.42.0', date: '2026-12-08', items: [
     'Picking a port is much faster. After you open Port operations or Our ports, the server works out each port’s figures in the background while it is otherwise idle, so choosing a port (or clearing the port filter again) is usually instant instead of waiting several seconds. The port figures themselves are also quicker to work out, with exactly the same results.',
   ] },
