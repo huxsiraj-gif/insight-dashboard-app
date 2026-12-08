@@ -4,6 +4,7 @@ import { api, type Config, type PortKpi, type PortCalls, type PortResult, type P
 import { C, SERIES, fmt, pct, share } from '../format'
 import { Legend, Sparkline, Tip, axis, yAxis } from './Charts'
 import { DataChecks, Turnaround, UnloadLoad } from './PortHandling'
+import { Throughput } from './Throughput'
 
 type Roles = Record<string, string | string[] | null>
 
@@ -88,7 +89,7 @@ export function PortView({ id, cfg, ps, openSettings }: { id: string; cfg: Confi
   const h = r.handling
   const tabs: [string, string][] = [
     ['overview', 'Overview'],
-    ...(h && (h.teu.length || h.tonnes.length) ? [['unload', 'Unload & load'] as [string, string]] : []),
+    ...(h && (h.teu.length || h.tonnes.length) ? [['unload', 'Throughput'] as [string, string]] : []),
     ...(h?.turn ? [['turn', 'Turnaround'] as [string, string]] : []),
     ...(r.sizes ? [['sizes', 'Container sizes'] as [string, string]] : []),
     ...(r.calls ? [['calls', 'Call patterns'] as [string, string]] : []),
@@ -162,7 +163,7 @@ export function PortView({ id, cfg, ps, openSettings }: { id: string; cfg: Confi
       </div>
       </>)}
 
-      {cur === 'unload' && h && (<><Key k="unload" /><UnloadLoad h={h} period={cfg.period} /></>)}
+      {cur === 'unload' && h && (<><Throughput h={h} /><Key k="unload" /><UnloadLoad h={h} period={cfg.period} /></>)}
       {cur === 'turn' && h && (<><Key k="turn" /><Turnaround h={h} period={cfg.period} /></>)}
       {cur === 'sizes' && r.sizes && (<><Key k="sizes" /><Sizes z={r.sizes} labels={r.labels} period={cfg.period} /></>)}
       {cur === 'calls' && r.calls && (<><Key k="calls" /><CallPatterns z={r.calls} labels={r.labels} period={cfg.period} /></>)}

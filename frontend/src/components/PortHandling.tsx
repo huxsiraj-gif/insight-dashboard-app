@@ -21,19 +21,6 @@ export function UnloadLoad({ h, period }: { h: PortHandling; period: string }) {
             <Stat label={`Loaded, ${last.period}`} value={`${n(last.load)} TEU`} sub={`${n(last.load_per_call)} a call`} />
             <Stat label="Loaded as share of unloaded" value={last.load_pct == null ? '–' : share(last.load_pct)} sub={`${n(last.calls)} container calls`} />
           </div>}
-          {t.length > 1 && (<>
-            <Legend items={[['Unloaded', SERIES[0]], ['Loaded', SERIES[1]]]} />
-            <ResponsiveContainer width="100%" height={260}>
-              <BarChart data={t} margin={{ top: 8, right: 8, bottom: 0, left: 0 }}>
-                <CartesianGrid vertical={false} stroke={C.grid} />
-                <XAxis dataKey="period" {...axis} minTickGap={16} />
-                <YAxis {...yAxis} />
-                <Tooltip content={<Tip format={(v) => `${fmt(v, false)} TEU`} />} cursor={{ fill: 'var(--panel-2)' }} />
-                <Bar dataKey="unload" name="Unloaded" fill={SERIES[0]} isAnimationActive={false} />
-                <Bar dataKey="load" name="Loaded" fill={SERIES[1]} isAnimationActive={false} />
-              </BarChart>
-            </ResponsiveContainer>
-          </>)}
           <div className="scroll" style={{ maxHeight: 360 }}><table>
             <thead><tr><th>{cap(period)}</th><th>Calls</th><th>Unloaded TEU</th><th>Loaded TEU</th><th>Loaded / unloaded</th>
               <th>Unloaded a call</th><th>Loaded a call</th><th>Biggest unload</th><th>Biggest load</th></tr></thead>

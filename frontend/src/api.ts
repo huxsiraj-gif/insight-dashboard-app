@@ -124,7 +124,7 @@ export interface PortHandling {
   labels: string[]; classes: string[]
   teu: { period: string; calls: number; unload: number | null; load: number | null; load_pct: number | null; unload_per_call: number | null
     load_per_call: number | null; unload_median: number | null; load_median: number | null; unload_max: number | null; load_max: number | null }[]
-  monthly?: { year: number; month: number; calls: number; unload: number | null; load: number | null }[]
+  monthly?: { year: number; month: number; calls?: number; unload?: number | null; load?: number | null; ft_calls?: number; ft?: number | null }[]
   tonnes: { period: string; calls: number; tonnes: number | null; per_call: number | null; median: number | null; max: number | null }[]
   turn?: ({ period: string } & Record<string, TurnStat | string>)[]
   stay_bands?: CallCounts[]

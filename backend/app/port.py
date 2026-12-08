@@ -514,12 +514,19 @@ def _handling(df: pd.DataFrame, f: pd.DataFrame, roles: dict, periods: list, per
     out["teu"] = rows
     # calendar months, whatever period is chosen: for the year-by-year monthly charts
     monthly = []
-    if imp and exp and cont.any():
+    has_teu = bool(imp and exp and cont.any())
+    has_ft = "tonnes" in f and nonc.any()
+    if has_teu or has_ft:
         pm = f["when"].dt.to_period("M")
-        for p in sorted(pm[cont].dropna().unique()):
+        for p in sorted(pm[cont | nonc].dropna().unique()):
+            row: dict = {"year": int(p.year), "month": int(p.month)}
             m = cont & (pm == p)
-            monthly.append({"year": int(p.year), "month": int(p.month), "calls": int(m.sum()),
-                            "unload": A.fnum(float(u[m].sum())), "load": A.fnum(float(l[m].sum()))})
+            if has_teu:
+                row.update(calls=int(m.sum()), unload=A.fnum(float(u[m].sum())), load=A.fnum(float(l[m].sum())))
+            if has_ft:
+                n = nonc & (pm == p)
+                row.update(ft_calls=int(n.sum()), ft=A.fnum(float(f.loc[n, "tonnes"].sum())))
+            monthly.append(row)
     out["monthly"] = monthly
     rows = []
     if "tonnes" in f and nonc.any():

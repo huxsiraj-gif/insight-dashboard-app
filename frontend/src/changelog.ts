@@ -1,5 +1,9 @@
 // What's new, newest first. Shown in Settings → About.
 export const CHANGELOG: { version: string; date: string; items: string[] }[] = [
+  { version: '2.11.0', date: '2026-12-08', items: [
+    'Port operations → Throughput (was Unload & load) opens with year-to-date cards: container TEU and conventional freight tonnes, against the same months last year.',
+    'New charts: yearly container throughput against unloaded and loaded (full year or year to date), monthly TEU volume with vessel calls (pick a year), average TEU per call year by year (pick years; unloaded, both or loaded), and quarterly throughput by year.',
+  ] },
   { version: '2.10.0', date: '2026-12-08', items: [
     'New sign-in page: a dark panel with the logo beside a slowly drifting wall of port charts. On phones the charts fade behind the form.',
     'After signing in, a short “Access verified” animation, then a new Home screen: a greeting and a tile for each section. Home is in the menu too.',
