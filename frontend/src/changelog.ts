@@ -1,5 +1,8 @@
 // What's new, newest first. Shown in Settings → About.
 export const CHANGELOG: { version: string; date: string; items: string[] }[] = [
+  { version: '2.33.0', date: '2026-12-08', items: [
+    'Port operations is restyled as an ops room: a header panel naming the tab you are on, with the record count, period, latest month and filters in use, readouts for how many measures are improving or worsening, and numbered tabs in a console bar with a glowing marker. KPI tiles are instruments with monospaced figures, a coloured edge and change chip for the direction, and year-on-year beside them; click a tile to show that measure in the chart. Port insights and each tab’s key points are now signal cards tagged up, down, watch or note.',
+  ] },
   { version: '2.32.0', date: '2026-12-08', items: [
     'Our ports is restyled in the console look: the harbour photo header with a grid overlay and monospaced readouts; a Facilities panel grouping every site by kind, each with its own colour and code tile; the selected port’s photo with its code and name over it, its key facts as specification tiles and its services as tags; services as numbered cards showing how many services each covers; milestones with a large year, a counter and earlier / later buttons; and a gallery led by one large photo. All the port information is unchanged.',
   ] },

@@ -30,17 +30,28 @@ const COLS: [string, string, string][] = [
   ['share', 'Share', '%'],
 ]
 
-function Tile({ k }: { k: PortKpi }) {
-  const good = k.change == null || k.up_good == null ? undefined : (k.change >= 0) === k.up_good ? 'good' : 'bad'
+function Tile({ k, on, pick }: { k: PortKpi; on?: boolean; pick?: () => void }) {
+  const good = k.change == null || k.up_good == null || k.change === 0 ? undefined : (k.change > 0) === k.up_good ? 'good' : 'bad'
   return (
-    <div className="kpi">
+    <div className={`kpi po-kpi ${good ?? ''} ${on ? 'on' : ''}`} onClick={pick} role={pick ? 'button' : undefined} tabIndex={pick ? 0 : undefined}
+      onKeyDown={(e) => { if (pick && e.key === 'Enter') pick() }} title={pick ? 'Show this measure in the chart' : undefined}>
       <div className="l">{k.label}{k.unit && !['h', '%', 'days', 'moves/h'].includes(k.unit) && !k.label.includes(k.unit) ? ` (${k.unit})` : ''}</div>
       <div className="v">{fmtUnit(k.value, k.unit)}</div>
-      {k.last_label && <div className={`small ${good ?? 'muted'}`}>
-        {k.last_label}: {fmtUnit(k.last, k.unit)} · {pct(k.change)}{k.yoy != null ? ` · YoY ${pct(k.yoy)}` : ''}</div>}
+      {k.last_label && <div className="po-kpi-sub">
+        <span>{k.last_label} <b>{fmtUnit(k.last, k.unit)}</b></span>
+        {k.change != null && <span className={`po-chg ${good ?? ''}`}>{k.change > 0 ? '▲' : k.change < 0 ? '▼' : '●'} {pct(k.change)}</span>}
+        {k.yoy != null && <span className="po-yoy">YoY {pct(k.yoy)}</span>}</div>}
       {k.spark.length > 2 && <Sparkline data={k.spark} />}
     </div>
   )
+}
+
+function Signals({ list }: { list: { kind: string; text: string }[] }) {
+  return (
+    <div className="tt-feed">{list.map((i, n) => (
+      <div key={n} className={`tt-sig ${i.kind}`}>
+        <span className="tt-sig-k">{i.kind === 'good' ? 'up' : i.kind === 'bad' ? 'down' : i.kind === 'warn' ? 'watch' : 'note'}</span>
+        <p>{i.text}</p></div>))}</div>)
 }
 
 export interface PortSettings { roles: Roles; berths: number | null }
@@ -112,21 +123,42 @@ export function PortView({ id, cfg, ps, openSettings }: { id: string; cfg: Confi
   const Key = ({ k }: { k: string }) => {
     const list = TAB_RE[k] ? tabInsights(TAB_RE[k]) : []
     return list.length ? (
-      <div className="card"><header><h2>Key points</h2></header>
-        <ul className="insights">{list.map((i, n) => <li key={n}><span className={`dot ${i.kind}`} />{i.text}</li>)}</ul></div>) : null
+      <div className="card"><header><h2>Key points</h2><span className="muted small">{list.length} signal{list.length === 1 ? '' : 's'}</span></header>
+        <Signals list={list} /></div>) : null
   }
 
+  const nFilters = Object.values(cfg.filters).filter((v) => v.length).length
+  const lastLabel = r.labels[r.labels.length - 1]
+  const dirOf = (k: PortKpi) => k.change == null || k.up_good == null || k.change === 0 ? 0 : (k.change > 0) === k.up_good ? 1 : -1
+  const ups = kpis.filter((k) => dirOf(k) > 0).length, downs = kpis.filter((k) => dirOf(k) < 0).length
+
   return (
-    <>
+    <div className="po">
+      <section className="po-hero">
+        <div className="po-top">
+          <div className="po-id">
+            <div className="po-kicker">Port operations · ops room</div>
+            <h2>{tabs.find(([k]) => k === cur)?.[1] ?? 'Overview'}</h2>
+            <p>{r.rows.toLocaleString()} records · by {cfg.period}{lastLabel ? ` · latest ${lastLabel}` : ''}{nFilters ? ` · ${nFilters} filter${nFilters > 1 ? 's' : ''} on` : ''}</p>
+          </div>
+          <div className="po-reads">
+            <div><b>{kpis.length}</b><span>measures</span></div>
+            <div className="good"><b>{ups}</b><span>improving</span></div>
+            <div className={downs ? 'bad' : ''}><b>{downs}</b><span>worsening</span></div>
+          </div>
+        </div>
+        <div className="tabs po-tabs" role="tablist" aria-label="Port insights">
+          {tabs.map(([k, l], i) => <button key={k} role="tab" aria-selected={cur === k} className={cur === k ? 'on' : ''} onClick={() => setTab(k)}>
+            <span>{String(i + 1).padStart(2, '0')}</span>{l}</button>)}
+        </div>
+      </section>
+
       {kpis.length === 0 && (
         <div className="card"><p>No port measures found in this table. In <button className="linkish" onClick={openSettings}>Settings → Column roles</button>,
           tell the app which columns hold arrival/berthing/departure times, TEU, tonnes, calls or revenue.</p></div>)}
-      <div className="tabs" role="tablist" aria-label="Port insights">
-        {tabs.map(([k, l]) => <button key={k} role="tab" aria-selected={cur === k} className={cur === k ? 'on' : ''} onClick={() => setTab(k)}>{l}</button>)}
-      </div>
 
       {cur === 'overview' && (<>
-      <div className="kpis">{kpis.map((k) => <Tile key={k.key} k={k} />)}</div>
+      <div className="kpis po-kpis">{kpis.map((k) => <Tile key={k.key} k={k} on={k.key === m} pick={r.series[k.key] ? () => setMetric(k.key) : undefined} />)}</div>
 
       {mk && data.length > 1 && (
         <div className="card">
@@ -167,11 +199,8 @@ export function PortView({ id, cfg, ps, openSettings }: { id: string; cfg: Confi
 
       <div className="card">
         <header><h2>Port insights</h2><span className="muted small">{r.rows.toLocaleString()} records · current filters</span></header>
-        <ul className="insights">
-          {r.insights.map((i, n) => <li key={n}><span className={`dot ${i.kind}`} />{i.text}</li>)}
-          {r.insights.length === 0 && <li className="muted">Not enough port measures for insights yet.</li>}
-        </ul>
-        {r.notes.length > 0 && <ul className="small muted" style={{ marginBottom: 0 }}>{r.notes.map((n) => <li key={n}>{n}</li>)}</ul>}
+        {r.insights.length ? <Signals list={r.insights} /> : <p className="muted">Not enough port measures for insights yet.</p>}
+        {r.notes.length > 0 && <ul className="po-notes">{r.notes.map((n) => <li key={n}>{n}</li>)}</ul>}
       </div>
       </>)}
 
@@ -226,9 +255,9 @@ export function PortView({ id, cfg, ps, openSettings }: { id: string; cfg: Confi
 
       </>)}
 
-      <p className="small muted">Columns are matched to port measures automatically.{' '}
+      <p className="small muted po-foot">Columns are matched to port measures automatically.{' '}
         <button className="linkish" onClick={openSettings}>Check or change column roles in Settings</button>.</p>
-    </>
+    </div>
   )
 }
 
