@@ -38,15 +38,20 @@ export default function App() {
   const [waited, setWaited] = useState(0)   // seconds spent waiting for a sleeping server
   const [failed, setFailed] = useState(false)
   const checkAuth = useCallback(async () => {
-    // the server sleeps after a quiet period: keep showing our own start screen until it answers
+    // the server sleeps after a quiet period: keep showing our own start screen until it answers.
+    // A waking server can hold a request open for a long time, so each try gives up after 10 s.
     const t0 = Date.now()
-    setFailed(false)
-    while (Date.now() - t0 < 180_000) {
-      try { setAuth(await api.authStatus()); return } catch { /* still starting */ }
-      setWaited(Math.round((Date.now() - t0) / 1000))
-      await new Promise((r) => setTimeout(r, 2500))
-    }
-    setFailed(true)
+    setFailed(false); setWaited(0)
+    const tick = setInterval(() => setWaited(Math.round((Date.now() - t0) / 1000)), 1000)
+    try {
+      while (Date.now() - t0 < 180_000) {
+        const ctl = new AbortController()
+        const stop = setTimeout(() => ctl.abort(), 10_000)
+        try { setAuth(await api.authStatus(ctl.signal)); return } catch { /* still starting */ } finally { clearTimeout(stop) }
+        await new Promise((r) => setTimeout(r, 1500))
+      }
+      setFailed(true)
+    } finally { clearInterval(tick) }
   }, [])
   useEffect(() => {
     checkAuth()
@@ -65,7 +70,8 @@ export default function App() {
         <button className="primary" onClick={checkAuth}>Try again</button>
       </> : <>
         <span className="spinner" />
-        {waited > 3 && <span className="small muted">Starting the port server… ({waited}s, usually under a minute)</span>}
+        {waited >= 3 && <span className="small muted" style={{ textAlign: 'center' }}>Waking the port server after a quiet period… {waited}s
+          <br />This takes about a minute; it is quick again once awake.</span>}
       </>}
     </div></div>)
   if (!auth.configured) return <div className="login"><div className="login-card"><h1>MPL Port Insights</h1>
