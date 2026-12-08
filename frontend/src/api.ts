@@ -115,9 +115,18 @@ export interface PortRoleOption { label: string; kind: string; multi: boolean; c
 export interface PortResult {
   roles: Record<string, string | string[]>; detected: Record<string, string | string[]>; berths: number | null
   role_options: Record<string, PortRoleOption>; kpis: PortKpi[]; labels: string[]; series: Record<string, (number | null)[]>
-  breakdowns: PortBreakdown[]; sizes?: PortSizes | null; split: { measure: string; import: number | null; export: number | null }[]
+  breakdowns: PortBreakdown[]; sizes?: PortSizes | null; calls?: PortCalls | null; split: { measure: string; import: number | null; export: number | null }[]
   rows: number; per_call: boolean; insights: Insight[]; notes: string[]
   structure: PortStructure | null
+}
+export type CallCounts = { name: string } & Record<string, number | string | null>
+export interface PortCalls {
+  classes: string[]; weekday: CallCounts[]; hour: CallCounts[]; season: CallCounts[]; gaps: CallCounts[]
+  summary: { class: string; calls: number; vessels: number | null; median_days_between_calls: number | null
+    median_hours_between_arrivals: number | null; within_24h: number; arrivals: number }[]
+  default_time: { time: string; share: number; arrivals: number } | null
+  in_port: Record<string, (number | null)[]>
+  top_vessels: { vessel: string; class: string; calls: number; agent: string | null; median_days_between_calls: number | null }[]
 }
 export interface PortSizes {
   rows: { size: string; unload?: number | null; load?: number | null; total?: number | null; boxes: number | null; share: number | null }[]

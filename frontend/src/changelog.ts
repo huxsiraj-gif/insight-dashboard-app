@@ -1,5 +1,9 @@
 // What's new, newest first. Shown in Settings → About.
 export const CHANGELOG: { version: string; date: string; items: string[] }[] = [
+  { version: '2.8.0', date: '2026-12-08', items: [
+    'New “Vessel call patterns” card on Port operations, container and conventional (non-container) vessels apart: calls by month of the year, by day of the week and by hour, how often the same vessel returns, vessels in port at once by period, and the most frequent vessels.',
+    'Port insights give each vessel class’s calls, how often the same vessel returns and how many arrivals bunch within 24 hours, name strongly seasonal calls, and warn when one arrival time (such as 06:00) looks like a default entry.',
+  ] },
   { version: '2.7.0', date: '2026-12-08', items: [
     'Containers by size by agent and month: pick one of the 10 largest vessel agents above the size chart to see its 20ft, 40ft and 45ft boxes for each period.',
   ] },

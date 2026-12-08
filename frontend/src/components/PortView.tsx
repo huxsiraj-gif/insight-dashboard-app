@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { Bar, BarChart, CartesianGrid, LabelList, Line, LineChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts'
-import { api, type Config, type PortKpi, type PortResult, type PortSizes, type PortStructure } from '../api'
+import { api, type Config, type PortKpi, type PortCalls, type PortResult, type PortSizes, type PortStructure } from '../api'
 import { C, SERIES, fmt, pct, share } from '../format'
 import { Legend, Sparkline, Tip, axis, yAxis } from './Charts'
 
@@ -121,6 +121,8 @@ export function PortView({ id, cfg, ps, openSettings }: { id: string; cfg: Confi
       )}
 
       {r.sizes && <Sizes z={r.sizes} labels={r.labels} period={cfg.period} />}
+
+      {r.calls && <CallPatterns z={r.calls} labels={r.labels} period={cfg.period} />}
 
       {r.structure && <Structure s={r.structure} />}
 
@@ -346,5 +348,77 @@ function SizesByAgent({ z, sizes }: { z: PortSizes; sizes: string[] }) {
             <td>{fmt(r.boxes, false)}</td><td>{pctCell(r.share)}</td>{sizes.includes('40ft') && <td>{pctCell(r.share40)}</td>}</tr>))}</tbody>
       </table></div>
     </>
+  )
+}
+
+const days = (v: number | null | undefined) => (v == null ? '–' : `${fmt(v)} days`)
+
+function CallBars({ data, classes, unit, height = 220 }: { data: Record<string, unknown>[]; classes: string[]; unit: string; height?: number }) {
+  return (
+    <ResponsiveContainer width="100%" height={height}>
+      <BarChart data={data} margin={{ top: 8, right: 8, bottom: 0, left: 0 }}>
+        <CartesianGrid vertical={false} stroke={C.grid} />
+        <XAxis dataKey="name" {...axis} minTickGap={8} />
+        <YAxis {...yAxis} />
+        <Tooltip content={<Tip format={(v) => `${fmt(v, false)} ${unit}`} />} cursor={{ fill: 'var(--panel-2)' }} />
+        {classes.map((c, i) => <Bar key={c} dataKey={c} name={c} fill={SERIES[i % SERIES.length]} isAnimationActive={false} />)}
+      </BarChart>
+    </ResponsiveContainer>
+  )
+}
+
+function CallPatterns({ z, labels, period }: { z: PortCalls; labels: string[]; period: string }) {
+  const legend = <Legend items={z.classes.map((c, i) => [c, SERIES[i % SERIES.length]])} />
+  const inPort = labels.map((label, i) => ({ label, ...Object.fromEntries(z.classes.map((c) => [c, z.in_port[c]?.[i] ?? null])) }))
+  const split = z.classes.includes('Conventional')
+  return (
+    <div className="card">
+      <header><h2>Vessel call patterns</h2>
+        <span className="muted small">{split ? 'container and conventional (non-container) vessels' : 'all vessels'}</span></header>
+      <table>
+        <thead><tr><th>Vessels</th><th>Calls</th><th>Distinct vessels</th><th>Same vessel returns every (median)</th>
+          <th>Median gap between arrivals</th><th>Arrivals within 24 h of the previous</th></tr></thead>
+        <tbody>{z.summary.map((s) => (
+          <tr key={s.class}><td>{s.class}</td><td>{fmt(s.calls, false)}</td><td>{fmt(s.vessels, false)}</td>
+            <td>{days(s.median_days_between_calls)}</td>
+            <td>{s.median_hours_between_arrivals == null ? '–' : hours(s.median_hours_between_arrivals)}</td>
+            <td>{fmt(s.within_24h, false)} of {fmt(s.arrivals, false)}</td></tr>))}</tbody>
+      </table>
+      {z.default_time && <p className="small warn">{share(z.default_time.share)} of arrivals are recorded at exactly {z.default_time.time}.
+        That looks like a default time entered when the real time isn't known, so arrival hours and turnaround times are approximate.</p>}
+      <div className="calls-grid">
+        <div><h3>Calls by month of the year</h3><p className="small muted">Average calls in each calendar month.</p>{legend}
+          <CallBars data={z.season} classes={z.classes} unit="calls a month" /></div>
+        <div><h3>Arrivals by day of the week</h3><p className="small muted">Arrivals on each weekday.</p>{legend}
+          <CallBars data={z.weekday} classes={z.classes} unit="arrivals" /></div>
+        <div><h3>Arrivals by hour of the day</h3><p className="small muted">Hour of the recorded arrival time.</p>{legend}
+          <CallBars data={z.hour} classes={z.classes} unit="arrivals" /></div>
+        {z.gaps.length > 0 && <div><h3>How often the same vessel returns</h3><p className="small muted">Time since the same vessel's previous call.</p>{legend}
+          <CallBars data={z.gaps} classes={z.classes} unit="calls" /></div>}
+      </div>
+      {inPort.length > 1 && Object.keys(z.in_port).length > 0 && (<>
+        <h3 style={{ marginTop: 24 }}>Vessels in port at once</h3>
+        <p className="small muted">Average vessels in port on a day (counted at noon), by {period}. Stays over 30 days are left out.</p>
+        {legend}
+        <ResponsiveContainer width="100%" height={240}>
+          <LineChart data={inPort} margin={{ top: 8, right: 12, bottom: 0, left: 0 }}>
+            <CartesianGrid vertical={false} stroke={C.grid} />
+            <XAxis dataKey="label" {...axis} minTickGap={16} />
+            <YAxis {...yAxis} />
+            <Tooltip content={<Tip format={(v) => `${fmt(v)} a day`} />} />
+            {z.classes.map((c, i) => <Line key={c} dataKey={c} name={c} stroke={SERIES[i % SERIES.length]} strokeWidth={2} dot={false} connectNulls isAnimationActive={false} />)}
+          </LineChart>
+        </ResponsiveContainer>
+      </>)}
+      {z.top_vessels.length > 0 && (<>
+        <h3 style={{ marginTop: 24 }}>Most frequent vessels</h3>
+        <div className="scroll"><table>
+          <thead><tr><th>Vessel</th><th>Type</th><th>Agent</th><th>Calls</th><th>Returns every (median)</th></tr></thead>
+          <tbody>{z.top_vessels.map((v) => (
+            <tr key={`${v.vessel}|${v.class}`}><td>{v.vessel}</td><td>{v.class}</td><td>{v.agent ?? '–'}</td>
+              <td>{fmt(v.calls, false)}</td><td>{days(v.median_days_between_calls)}</td></tr>))}</tbody>
+        </table></div>
+      </>)}
+    </div>
   )
 }

@@ -129,3 +129,31 @@ def test_non_container_vessel_with_a_few_boxes():
     ag = r["sizes"]["by_agent"]
     assert [x["agent"] for x in ag] == ["MSSC"] and ag[0]["20ft"] == 580 and ag[0]["40ft"] == 190 and ag[0]["boxes"] == 770
     assert r["sizes"]["agent_series"]["MSSC"] == {"20ft": [580], "40ft": [190]}
+
+
+def test_call_patterns():
+    """Arrival day, hour and the gap between calls of the same vessel, container and conventional vessels apart."""
+    df = pd.DataFrame({
+        "vessel_name": ["Celestia", "Niumath", "Celestia", "Niumath", "Celestia"],
+        "arrival_at": pd.to_datetime(["2026-03-02 06:00", "2026-03-03 06:00", "2026-03-16 06:00", "2026-03-13 14:00", "2026-03-30 09:00"]),
+        "agent_name": ["Lily", "Midsea", "Lily", "Midsea", "Lily"],
+        "Non_cont_Unload_Freight_Ton": [0, 400, 0, 300, 0], "Unload_TEUS": [300, 0, 250, 0, 200], "Load_TEUS": [280, 0, 240, 0, 190],
+        "departed_at": pd.to_datetime(["2026-03-04 06:00", "2026-03-04 06:00", "2026-03-18 06:00", "2026-03-14 14:00", "2026-04-01 09:00"]),
+    })
+    p = client.post("/api/imports/preview", files={"file": ("voyages mar.xlsx", _file(df))}).json()
+    sh = p["sheets"][0]
+    sh["port"] = "Malé Commercial Harbour"
+    sh["target"] = {"mode": "new", "table": "voyages_mar"}
+    client.post(f"/api/imports/{p['import_id']}/commit", json={"sheets": [sh]})
+    r = client.post("/api/datasets/voyages_mar/port", json={"period": "month"}).json()
+    z = r["calls"]
+    assert z["classes"] == ["Container", "Conventional"]
+    s = {x["class"]: x for x in z["summary"]}
+    assert s["Container"]["calls"] == 3 and s["Container"]["vessels"] == 1 and abs(s["Container"]["median_days_between_calls"] - 14.06) < 0.01
+    assert abs(s["Conventional"]["median_days_between_calls"] - (10 + 8 / 24)) < 0.01
+    wd = {x["name"]: x for x in z["weekday"]}
+    assert wd["Mon"]["Container"] == 3 and wd["Tue"]["Conventional"] == 1 and wd["Fri"]["Conventional"] == 1
+    assert {x["name"]: x["Container"] for x in z["gaps"]}["2–3 wks"] == 2
+    tv = z["top_vessels"][0]
+    assert (tv["vessel"], tv["class"], tv["calls"], tv["agent"]) == ("Celestia", "Container", 3, "Lily")
+    assert z["in_port"]["Container"][0] > 0   # March: a container vessel in port on 6 of 31 days

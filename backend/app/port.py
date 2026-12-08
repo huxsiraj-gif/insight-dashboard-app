@@ -215,6 +215,10 @@ def frame(df: pd.DataFrame, roles: dict) -> pd.DataFrame:
             kinds = kinds.where(kinds.notna() & (kinds != "Other"), t.fillna(kinds))
         if kinds.isin(PORT_TYPE_ORDER[:-1]).any():
             f["port_type"] = kinds.astype("string")
+    if roles.get("arrival"):   # kept for call patterns: arrival day, hour and gaps between calls
+        f["arr"] = pd.to_datetime(df[roles["arrival"]], errors="coerce")
+        if roles.get("departure"):
+            f["dep"] = pd.to_datetime(df[roles["departure"]], errors="coerce")
     if roles.get("arrival") and roles.get("berthing"):
         f["wait_h"] = _hours(df[roles["arrival"]], df[roles["berthing"]])
     if roles.get("berthing") and roles.get("departure"):
@@ -385,6 +389,7 @@ def analyze(ds_id: str, filters: dict[str, list[str]], period: str, roles_in: di
 
     result = {
         "sizes": _sizes(df, f, roles, period, periods),
+        "calls": _call_patterns(f, period, periods),
         "structure": _structure_summary(f, breakdowns),
         "roles": {k: v for k, v in roles.items()}, "detected": detected, "berths": berths,
         "role_options": _role_options(types, df),
@@ -460,6 +465,127 @@ def _sizes(df: pd.DataFrame, f: pd.DataFrame, roles: dict, period: str, periods:
                              "share40": A.fnum(float(row["40ft"]) / float(row["boxes"])) if "40ft" in sizes else None})
     return {"rows": rows, "dirs": dirs, "series": series, "total": A.fnum(total) if total else None, "container_only": only,
             "by_agent": by_agent, "agents": int(len(g)) if "agent" in f else 0, "agent_series": agent_series}
+
+
+CLASS_LABEL = {"Containerised": "Container", "Non-containerised": "Conventional"}
+GAP_BANDS = [(0, 7, "<1 wk"), (7, 14, "1–2 wks"), (14, 21, "2–3 wks"), (21, 35, "3–5 wks"), (35, 70, "5–10 wks"), (70, None, "10+ wks")]
+WEEKDAYS = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"]
+MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"]
+
+
+def _call_patterns(f: pd.DataFrame, period: str, periods: list) -> dict | None:
+    """When vessels arrive and how regularly they return, container and conventional (non-container) vessels apart."""
+    if "arr" not in f:
+        return None
+    g = f[f["arr"].notna()].copy()
+    if len(g) < 3:
+        return None
+    if "cargo_class" in g:
+        g = g[g["cargo_class"].isin(list(CLASS_LABEL))]
+        g["cls"] = g["cargo_class"].map(CLASS_LABEL)
+    else:
+        g["cls"] = "All vessels"
+    classes = [c for c in ("Container", "Conventional", "All vessels") if (g["cls"] == c).any()]
+    if not classes:
+        return None
+    g = g.sort_values("arr")
+    # days since the same vessel's previous call, and hours since the previous arrival of the same class
+    if "vessel" in g:
+        g["gap_d"] = g.groupby("vessel", dropna=True)["arr"].diff().dt.total_seconds() / 86400
+    g["arr_gap_h"] = g.groupby("cls")["arr"].diff().dt.total_seconds() / 3600
+
+    def counts(key, order):
+        out = []
+        for name in order:
+            row: dict = {"name": name}
+            for c in classes:
+                row[c] = int(((key == name) & (g["cls"] == c)).sum())
+            out.append(row)
+        return out
+
+    weekday = counts(g["arr"].dt.day_of_week.map(dict(enumerate(WEEKDAYS))), WEEKDAYS)
+    hours = [f"{h:02d}:00" for h in range(24)]
+    hour = counts(g["arr"].dt.hour.map(lambda h: f"{h:02d}:00"), hours)
+    # average calls in each calendar month over the years that have that month
+    ym = g["arr"].dt.to_period("M")
+    season = []
+    for m in range(1, 13):
+        row = {"name": MONTHS[m - 1]}
+        in_m = g["arr"].dt.month == m
+        years = ym[in_m].nunique()
+        for c in classes:
+            row[c] = A.fnum(float((in_m & (g["cls"] == c)).sum()) / years) if years else None
+        season.append(row)
+    gaps = []
+    if "gap_d" in g:
+        for lo, hi, label in GAP_BANDS:
+            row = {"name": label}
+            m = (g["gap_d"] >= lo) & ((g["gap_d"] < hi) if hi else True)
+            for c in classes:
+                row[c] = int((m & (g["cls"] == c)).sum())
+            gaps.append(row)
+    summary = []
+    for c in classes:
+        s = g[g["cls"] == c]
+        gd = s["gap_d"].dropna() if "gap_d" in s else pd.Series(dtype=float)
+        ag = s["arr_gap_h"].dropna()
+        summary.append({"class": c, "calls": int(len(s)), "vessels": int(s["vessel"].nunique()) if "vessel" in s else None,
+                        "median_days_between_calls": A.fnum(float(gd.median())) if len(gd) else None,
+                        "median_hours_between_arrivals": A.fnum(float(ag.median())) if len(ag) else None,
+                        "within_24h": int((ag < 24).sum()), "arrivals": int(len(s))})
+    # one arrival time far more common than the rest looks like a default entered when the time is not known
+    clock = g["arr"].dt.strftime("%H:%M")
+    top = clock.value_counts()
+    default_time = None
+    if len(top) > 3 and top.iloc[0] / len(g) >= 0.1 and top.iloc[0] >= 3 * top.iloc[1:].mean():
+        default_time = {"time": str(top.index[0]), "share": A.fnum(float(top.iloc[0] / len(g))), "arrivals": int(top.iloc[0])}
+    # average vessels in port on a day (counted at noon), by period
+    in_port: dict[str, list] = {}
+    if "dep" in g and periods and g["dep"].notna().any():
+        stay = (g["dep"] - g["arr"]).dt.total_seconds() / 3600
+        v = g[(stay >= 0) & (stay <= 720)]
+        if len(v):
+            days = pd.date_range(v["arr"].min().normalize(), v["dep"].max().normalize(), freq="D") + pd.Timedelta(hours=12)
+            freq = periods[0].freq
+            for c in classes:
+                w = v[v["cls"] == c]
+                a, d = np.sort(w["arr"].values), np.sort(w["dep"].values)
+                n = np.searchsorted(a, days.values, side="right") - np.searchsorted(d, days.values, side="right")
+                per = pd.Series(n, index=days).groupby(days.to_period(freq)).mean()
+                in_port[c] = [A.fnum(float(per[p])) if p in per.index else None for p in periods]
+    top_vessels = []
+    if "vessel" in g:
+        tv = g.dropna(subset=["vessel"]).groupby(["vessel", "cls"])
+        for (name, c), s in sorted(tv, key=lambda x: -len(x[1]))[:15]:
+            gd = s["gap_d"].dropna()
+            top_vessels.append({"vessel": str(name), "class": c, "calls": int(len(s)),
+                                "agent": str(s["agent"].mode().iloc[0]) if "agent" in s and s["agent"].notna().any() else None,
+                                "median_days_between_calls": A.fnum(float(gd.median())) if len(gd) else None})
+    return {"classes": classes, "weekday": weekday, "hour": hour, "season": season, "gaps": gaps, "summary": summary,
+            "default_time": default_time, "in_port": in_port, "top_vessels": top_vessels}
+
+
+def _call_insight(r: dict, add) -> None:
+    z = r.get("calls")
+    if not z:
+        return
+    for s in z["summary"]:
+        noun = {"Container": "Container vessels", "Conventional": "Conventional (non-container) vessels"}.get(s["class"], "Vessels")
+        if s.get("median_days_between_calls") is not None and s.get("vessels"):
+            add("info", f"{noun}: {s['vessels']} vessels made {s['calls']:,} calls; the same vessel returns every "
+                f"{s['median_days_between_calls']:.1f} days (median), and {s['within_24h']} of {s['arrivals']} arrivals "
+                f"came within 24 hours of the one before.")
+    sea = z["season"]
+    for c in z["classes"]:
+        vals = [(x["name"], x[c]) for x in sea if x.get(c) is not None]
+        if len(vals) == 12:
+            hi, lo = max(vals, key=lambda x: x[1]), min(vals, key=lambda x: x[1])
+            if lo[1] and hi[1] / lo[1] >= 1.5:
+                add("info", f"{c} calls are seasonal: about {hi[1]:.0f} a month in {hi[0]} against {lo[1]:.0f} in {lo[0]}.")
+    d = z.get("default_time")
+    if d:
+        add("warn", f"{d['share']:.0%} of arrivals are recorded at exactly {d['time']}, which looks like a default time "
+            "entered when the real one isn't known: arrival hours and turnaround times are approximate.")
 
 
 def _role_options(types: dict, df: pd.DataFrame) -> dict:
@@ -732,6 +858,7 @@ def insights(r: dict, period: str) -> list[dict]:
             if slow:
                 add("info", f"Longest average turnaround by {pb['label'].lower()}: {slow['name']} ({_h(slow['turn_h'])}).")
     _size_insight(r, period, add)
+    _call_insight(r, add)
     for s in r["split"]:
         tot = (s["import"] or 0) + (s["export"] or 0)
         if tot:
