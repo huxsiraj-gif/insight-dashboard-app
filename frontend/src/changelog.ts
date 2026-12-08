@@ -1,5 +1,8 @@
 // What's new, newest first. Shown in Settings → About.
 export const CHANGELOG: { version: string; date: string; items: string[] }[] = [
+  { version: '2.35.0', date: '2026-12-08', items: [
+    'Help is restyled as an operator manual: a header panel with readouts for the KPIs, column names, roles and shortcuts it covers, and a match count while you search; a contents rail with numbered sections that follows where you are on the page; numbered section headings; each KPI with its formula (for example ATD − ATA); a table of what administrators, editors and viewers can do; and the words you search for highlighted in the results.',
+  ] },
   { version: '2.34.0', date: '2026-12-08', items: [
     'The search window (Ctrl K or /) is restyled as a command console: a dark header showing how many matches or destinations there are, a larger search field with a clear button, matching words highlighted in each result, a count beside each group, a glowing marker and an “open ↵” label on the selected row, a clearer message when nothing matches, and a footer listing the keys. Search finds the same pages, charts, settings and actions as before.',
   ] },
