@@ -2,7 +2,7 @@ import { useMemo, useState } from 'react'
 import { Bar, CartesianGrid, ComposedChart, LabelList, Line, LineChart, ResponsiveContainer, Tooltip, XAxis, YAxis, BarChart } from 'recharts'
 import type { PortHandling } from '../api'
 import { C, SERIES, fmt } from '../format'
-import { Legend, Tip, axis, yAxis } from './Charts'
+import { ACTIVE_DOT, LINE_CURSOR, Legend, Tip, anim, axis, yAxis } from './Charts'
 import { Icon } from './Icon'
 
 type M = NonNullable<PortHandling['monthly']>[number]
@@ -101,10 +101,10 @@ export function Throughput({ h }: { h: PortHandling }) {
               <CartesianGrid vertical={false} stroke={C.grid} strokeDasharray="3 3" />
               <XAxis dataKey="year" {...axis} />
               <YAxis {...yAxis} />
-              <Tooltip content={<Tip format={(v) => `${fmt(v, false)} TEU`} />} cursor={{ fill: 'var(--panel-2)' }} />
-              <Bar dataKey="total" name="Throughput" fill={TOTAL} radius={[4, 4, 0, 0]} isAnimationActive={false}><LabelList dataKey="total" position="top" fontSize={11} fill="var(--text)" formatter={k} /></Bar>
-              <Bar dataKey="unload" name="Unloaded" fill={UNLOAD} radius={[4, 4, 0, 0]} isAnimationActive={false}>{yearly.length <= 6 && <LabelList dataKey="unload" position="top" fontSize={10} fill="var(--muted)" formatter={k} />}</Bar>
-              <Bar dataKey="load" name="Loaded" fill={LOADED_GREEN} radius={[4, 4, 0, 0]} isAnimationActive={false}>{yearly.length <= 6 && <LabelList dataKey="load" position="top" fontSize={10} fill="var(--muted)" formatter={k} />}</Bar>
+              <Tooltip content={<Tip format={(v) => `${fmt(v, false)} TEU`} />} cursor={{ fill: 'var(--panel-2)', radius: 6 } as object} />
+              <Bar maxBarSize={56} dataKey="total" name="Throughput" fill={TOTAL} radius={[6, 6, 0, 0]} {...anim()}><LabelList dataKey="total" position="top" fontSize={11} fill="var(--text)" formatter={k} /></Bar>
+              <Bar maxBarSize={56} dataKey="unload" name="Unloaded" fill={UNLOAD} radius={[6, 6, 0, 0]} {...anim()}>{yearly.length <= 6 && <LabelList dataKey="unload" position="top" fontSize={10} fill="var(--muted)" formatter={k} />}</Bar>
+              <Bar maxBarSize={56} dataKey="load" name="Loaded" fill={LOADED_GREEN} radius={[6, 6, 0, 0]} {...anim()}>{yearly.length <= 6 && <LabelList dataKey="load" position="top" fontSize={10} fill="var(--muted)" formatter={k} />}</Bar>
             </BarChart>
           </ResponsiveContainer>
         </Card>
@@ -118,11 +118,11 @@ export function Throughput({ h }: { h: PortHandling }) {
               <XAxis dataKey="name" {...axis} />
               <YAxis yAxisId="t" {...yAxis} />
               <YAxis yAxisId="c" orientation="right" {...axis} width={36} allowDecimals={false} />
-              <Tooltip content={<Tip format={(v) => fmt(v, false)} />} cursor={{ fill: 'var(--panel-2)' }} />
-              <Bar yAxisId="t" dataKey="unload" name="Unloaded TEU" stackId="m" fill={UNLOAD} isAnimationActive={false} />
-              <Bar yAxisId="t" dataKey="load" name="Loaded TEU" stackId="m" fill={LOAD} radius={[4, 4, 0, 0]} isAnimationActive={false}>
+              <Tooltip content={<Tip format={(v) => fmt(v, false)} />} cursor={{ fill: 'var(--panel-2)', radius: 6 } as object} />
+              <Bar maxBarSize={56} yAxisId="t" dataKey="unload" name="Unloaded TEU" stackId="m" fill={UNLOAD} {...anim()} />
+              <Bar maxBarSize={56} yAxisId="t" dataKey="load" name="Loaded TEU" stackId="m" fill={LOAD} radius={[6, 6, 0, 0]} {...anim()}>
                 <LabelList dataKey="total" position="top" fontSize={11} fill="var(--text)" formatter={(v: unknown) => (v == null ? '' : k(v))} /></Bar>
-              <Line yAxisId="c" dataKey="calls" name="Vessel calls" stroke={TOTAL} strokeWidth={2} type="monotone" dot={{ r: 4, fill: TOTAL }} isAnimationActive={false} />
+              <Line activeDot={ACTIVE_DOT} yAxisId="c" dataKey="calls" name="Vessel calls" stroke={TOTAL} strokeWidth={2.5} type="monotone" dot={{ r: 4, fill: TOTAL }} {...anim()} />
             </ComposedChart>
           </ResponsiveContainer>
         </Card>
@@ -139,9 +139,9 @@ export function Throughput({ h }: { h: PortHandling }) {
               <CartesianGrid stroke={C.grid} strokeDasharray="3 3" />
               <XAxis dataKey="name" {...axis} />
               <YAxis {...yAxis} />
-              <Tooltip content={<Tip format={(v) => `${fmt(v, false)} TEU a call`} />} />
-              {picked.map((y) => <Line key={y} dataKey={String(y)} name={String(y)} stroke={YEAR_COLORS[years.indexOf(y) % YEAR_COLORS.length]}
-                strokeWidth={2.5} type="monotone" dot={{ r: 4 }} connectNulls isAnimationActive={false} />)}
+              <Tooltip content={<Tip format={(v) => `${fmt(v, false)} TEU a call`} />} cursor={LINE_CURSOR} />
+              {picked.map((y) => <Line activeDot={ACTIVE_DOT} key={y} dataKey={String(y)} name={String(y)} stroke={YEAR_COLORS[years.indexOf(y) % YEAR_COLORS.length]}
+                strokeWidth={2.5} type="monotone" dot={{ r: 4 }} connectNulls {...anim()} />)}
             </LineChart>
           </ResponsiveContainer>
         </Card>
@@ -155,8 +155,8 @@ export function Throughput({ h }: { h: PortHandling }) {
               <CartesianGrid vertical={false} stroke={C.grid} strokeDasharray="3 3" />
               <XAxis dataKey="name" {...axis} />
               <YAxis {...yAxis} />
-              <Tooltip content={<Tip format={(v) => `${fmt(v, false)} TEU`} />} cursor={{ fill: 'var(--panel-2)' }} />
-              {qYears.map((y, i) => <Bar key={y} dataKey={String(y)} name={String(y)} fill={SERIES[i % SERIES.length]} radius={[4, 4, 0, 0]} isAnimationActive={false} />)}
+              <Tooltip content={<Tip format={(v) => `${fmt(v, false)} TEU`} />} cursor={{ fill: 'var(--panel-2)', radius: 6 } as object} />
+              {qYears.map((y, i) => <Bar maxBarSize={56} key={y} dataKey={String(y)} name={String(y)} fill={SERIES[i % SERIES.length]} radius={[6, 6, 0, 0]} {...anim()} />)}
             </BarChart>
           </ResponsiveContainer>
           <p className="small muted">The latest quarter may be incomplete: the data runs to {MONTHS[upTo - 1]} {last.year}.</p>

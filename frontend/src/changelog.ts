@@ -1,5 +1,8 @@
 // What's new, newest first. Shown in Settings → About.
 export const CHANGELOG: { version: string; date: string; items: string[] }[] = [
+  { version: '2.15.0', date: '2026-12-08', items: [
+    'A modern look for every chart: smooth lines with a soft fade beneath, a highlighted point and a dashed guide as you hover, rounder and slimmer bars (the bar you point at stays bright while the others dim), a cleaner tooltip, pill-style legends, and a short draw-in animation (off when Reduce motion is on, and when printing). KPI sparklines get the same fade.',
+  ] },
   { version: '2.14.1', date: '2026-12-08', items: [
     'Fixed the port map showing “API key required”: the street map now uses OpenStreetMap’s own tiles, darkened in dark mode.',
   ] },

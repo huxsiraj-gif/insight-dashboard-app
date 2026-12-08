@@ -1,7 +1,7 @@
-import { Area, Bar, BarChart, CartesianGrid, ComposedChart, Line, LineChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts'
+import { Area, Bar, BarChart, CartesianGrid, ComposedChart, Line, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts'
 import type { PortHandling, TurnStat } from '../api'
 import { C, SERIES, fmt, share } from '../format'
-import { Legend, Tip, axis, yAxis } from './Charts'
+import { ACTIVE_DOT, Fade, LINE_CURSOR, Legend, Tip, anim, axis, yAxis } from './Charts'
 
 const hrs = (v: number | null | undefined) => (v == null ? '–' : v < 72 ? `${Math.round(v)} h` : `${(v / 24).toFixed(1)} days`)
 const d1 = (v: number | null | undefined) => (v == null ? '–' : v.toFixed(1))
@@ -40,8 +40,8 @@ export function UnloadLoad({ h, period }: { h: PortHandling; period: string }) {
                 <CartesianGrid vertical={false} stroke={C.grid} />
                 <XAxis dataKey="period" {...axis} minTickGap={16} />
                 <YAxis {...yAxis} />
-                <Tooltip content={<Tip format={(v) => `${fmt(v, false)} t`} />} cursor={{ fill: 'var(--panel-2)' }} />
-                <Bar dataKey="tonnes" name="Freight tonnes" fill={SERIES[1]} isAnimationActive={false} />
+                <Tooltip content={<Tip format={(v) => `${fmt(v, false)} t`} />} cursor={{ fill: 'var(--panel-2)', radius: 6 } as object} />
+                <Bar maxBarSize={56} dataKey="tonnes" name="Freight tonnes" fill={SERIES[1]} radius={[6, 6, 0, 0]} {...anim()} />
               </BarChart>
             </ResponsiveContainer>)}
           <div className="scroll" style={{ maxHeight: 320 }}><table>
@@ -80,9 +80,9 @@ export function Turnaround({ h, period }: { h: PortHandling; period: string }) {
               <CartesianGrid vertical={false} stroke={C.grid} />
               <XAxis dataKey="period" {...axis} minTickGap={16} />
               <YAxis {...yAxis} tickFormatter={(v: number) => `${fmt(v)} h`} />
-              <Tooltip content={<Tip format={(v) => hrs(v)} />} />
-              {cls.map((c, i) => <Area key={`${c}r`} dataKey={`${c} range`} name={`${c}, middle half`} stroke="none" fill={SERIES[i % SERIES.length]} fillOpacity={0.12} isAnimationActive={false} connectNulls />)}
-              {cls.map((c, i) => <Line key={c} dataKey={c} name={`${c}, median`} stroke={SERIES[i % SERIES.length]} strokeWidth={2} dot={false} connectNulls isAnimationActive={false} />)}
+              <Tooltip content={<Tip format={(v) => hrs(v)} />} cursor={LINE_CURSOR} />
+              {cls.map((c, i) => <Area key={`${c}r`} dataKey={`${c} range`} name={`${c}, middle half`} stroke="none" fill={SERIES[i % SERIES.length]} fillOpacity={0.12} {...anim()} connectNulls />)}
+              {cls.map((c, i) => <Line activeDot={ACTIVE_DOT} type="monotone" key={c} dataKey={c} name={`${c}, median`} stroke={SERIES[i % SERIES.length]} strokeWidth={2.5} dot={false} connectNulls {...anim()} />)}
             </ComposedChart>
           </ResponsiveContainer>
           <p className="small muted">The shaded band is the middle half of calls (25th to 75th percentile). Stays over 30 days are left out.
@@ -99,13 +99,14 @@ export function Turnaround({ h, period }: { h: PortHandling; period: string }) {
           <div className="card">
             <header><h2>Container handling rate</h2><span className="muted small">TEU an hour in port, median call</span></header>
             <ResponsiveContainer width="100%" height={240}>
-              <LineChart data={rate} margin={{ top: 8, right: 12, bottom: 0, left: 0 }}>
+              <ComposedChart data={rate} margin={{ top: 8, right: 12, bottom: 0, left: 0 }}>
+                <Fade id="rateFade" color={C.actual} />
                 <CartesianGrid vertical={false} stroke={C.grid} />
                 <XAxis dataKey="period" {...axis} minTickGap={16} />
                 <YAxis {...yAxis} />
-                <Tooltip content={<Tip format={(v) => `${v.toFixed(1)} TEU an hour`} />} />
-                <Line dataKey="value" name="TEU an hour" stroke={C.actual} strokeWidth={2} dot={false} connectNulls isAnimationActive={false} />
-              </LineChart>
+                <Tooltip content={<Tip format={(v) => `${v.toFixed(1)} TEU an hour`} />} cursor={LINE_CURSOR} />
+                <Area dataKey="value" name="TEU an hour" type="monotone" stroke={C.actual} strokeWidth={2.5} fill="url(#rateFade)" dot={false} activeDot={ACTIVE_DOT} connectNulls {...anim()} />
+              </ComposedChart>
             </ResponsiveContainer>
             <p className="small muted">TEU handled in a call divided by its hours in port. A falling rate means vessels sit longer for the same cargo.</p>
           </div>)}
@@ -117,8 +118,8 @@ export function Turnaround({ h, period }: { h: PortHandling; period: string }) {
                 <CartesianGrid vertical={false} stroke={C.grid} />
                 <XAxis dataKey="name" {...axis} />
                 <YAxis {...yAxis} tickFormatter={(v: number) => `${fmt(v)} h`} />
-                <Tooltip content={<Tip format={(v) => hrs(v)} />} cursor={{ fill: 'var(--panel-2)' }} />
-                <Bar dataKey="median" name="Median time in port" fill={C.actual} isAnimationActive={false} />
+                <Tooltip content={<Tip format={(v) => hrs(v)} />} cursor={{ fill: 'var(--panel-2)', radius: 6 } as object} />
+                <Bar maxBarSize={56} dataKey="median" name="Median time in port" fill={C.actual} radius={[6, 6, 0, 0]} {...anim()} />
               </BarChart>
             </ResponsiveContainer>
             <div className="scroll"><table>
@@ -137,8 +138,8 @@ export function Turnaround({ h, period }: { h: PortHandling; period: string }) {
               <CartesianGrid vertical={false} stroke={C.grid} />
               <XAxis dataKey="name" {...axis} />
               <YAxis {...yAxis} />
-              <Tooltip content={<Tip format={(v) => `${fmt(v, false)} calls`} />} cursor={{ fill: 'var(--panel-2)' }} />
-              {cls.map((c, i) => <Bar key={c} dataKey={c} name={c} fill={SERIES[i % SERIES.length]} isAnimationActive={false} />)}
+              <Tooltip content={<Tip format={(v) => `${fmt(v, false)} calls`} />} cursor={{ fill: 'var(--panel-2)', radius: 6 } as object} />
+              {cls.map((c, i) => <Bar maxBarSize={56} key={c} dataKey={c} name={c} fill={SERIES[i % SERIES.length]} {...anim()} />)}
             </BarChart>
           </ResponsiveContainer>
         </div>)}

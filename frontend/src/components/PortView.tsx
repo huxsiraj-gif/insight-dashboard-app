@@ -1,8 +1,8 @@
 import { useEffect, useState } from 'react'
-import { Bar, BarChart, CartesianGrid, LabelList, Line, LineChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts'
+import { Area, Bar, BarChart, ComposedChart, CartesianGrid, LabelList, Line, LineChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts'
 import { api, type Config, type PortKpi, type PortCalls, type PortResult, type PortSizes, type PortStructure } from '../api'
 import { C, SERIES, fmt, pct, share } from '../format'
-import { Legend, Sparkline, Tip, axis, yAxis } from './Charts'
+import { ACTIVE_DOT, Fade, LINE_CURSOR, Legend, Sparkline, Tip, anim, axis, yAxis } from './Charts'
 import { DataChecks, Turnaround, UnloadLoad } from './PortHandling'
 import { Throughput } from './Throughput'
 
@@ -140,17 +140,18 @@ export function PortView({ id, cfg, ps, openSettings }: { id: string; cfg: Confi
                 <CartesianGrid vertical={false} stroke={C.grid} />
                 <XAxis dataKey="label" {...axis} minTickGap={16} />
                 <YAxis {...yAxis} />
-                <Tooltip content={<Tip format={(v) => fmtUnit(v, mk.unit)} />} cursor={{ fill: 'var(--panel-2)' }} />
-                <Bar dataKey="value" name={mk.label} fill={C.actual} radius={[3, 3, 0, 0]} isAnimationActive={false} />
+                <Tooltip content={<Tip format={(v) => fmtUnit(v, mk.unit)} />} cursor={{ fill: 'var(--panel-2)', radius: 6 } as object} />
+                <Bar maxBarSize={56} dataKey="value" name={mk.label} fill={C.actual} radius={[6, 6, 0, 0]} {...anim()} />
               </BarChart>
             ) : (
-              <LineChart data={data} margin={{ top: 8, right: 8, bottom: 0, left: 0 }}>
+              <ComposedChart data={data} margin={{ top: 8, right: 8, bottom: 0, left: 0 }}>
+                <Fade id="kpiFade" color={C.actual} />
                 <CartesianGrid vertical={false} stroke={C.grid} />
                 <XAxis dataKey="label" {...axis} minTickGap={16} />
                 <YAxis {...yAxis} tickFormatter={(v: number) => (mk.unit === '%' ? share(v) : fmt(v))} />
-                <Tooltip content={<Tip format={(v) => fmtUnit(v, mk.unit)} />} />
-                <Line dataKey="value" name={mk.label} stroke={C.actual} strokeWidth={2} dot={false} connectNulls isAnimationActive={false} />
-              </LineChart>
+                <Tooltip content={<Tip format={(v) => fmtUnit(v, mk.unit)} />} cursor={LINE_CURSOR} />
+                <Area dataKey="value" name={mk.label} type="monotone" stroke={C.actual} strokeWidth={2.5} fill="url(#kpiFade)" dot={false} activeDot={ACTIVE_DOT} connectNulls {...anim()} />
+              </ComposedChart>
             )}
           </ResponsiveContainer>
         </div>
@@ -189,9 +190,9 @@ export function PortView({ id, cfg, ps, openSettings }: { id: string; cfg: Confi
               <BarChart data={b.rows.slice(0, 12)} layout="vertical" margin={{ top: 0, right: 56, bottom: 0, left: 0 }}>
                 <XAxis type="number" hide />
                 <YAxis type="category" dataKey="name" {...axis} width={140} />
-                <Tooltip content={<Tip />} cursor={{ fill: 'var(--panel-2)' }} />
-                <Bar dataKey={barKey} name={COLS.find(([c]) => c === barKey)?.[1] ?? barKey} fill={C.actual} radius={[0, 4, 4, 0]}
-                  isAnimationActive={false} label={{ position: 'right', formatter: (v: unknown) => fmt(Number(v)), fontSize: 11, fill: 'var(--muted)' }} />
+                <Tooltip content={<Tip />} cursor={{ fill: 'var(--panel-2)', radius: 6 } as object} />
+                <Bar maxBarSize={56} dataKey={barKey} name={COLS.find(([c]) => c === barKey)?.[1] ?? barKey} fill={C.actual} radius={[0, 4, 4, 0]}
+                  {...anim()} label={{ position: 'right', formatter: (v: unknown) => fmt(Number(v)), fontSize: 11, fill: 'var(--muted)' }} />
               </BarChart>
             </ResponsiveContainer>
           </div>
@@ -342,8 +343,8 @@ function Sizes({ z, labels, period }: { z: PortSizes; labels: string[]; period: 
             <CartesianGrid vertical={false} stroke={C.grid} />
             <XAxis dataKey="label" {...axis} minTickGap={16} />
             <YAxis {...yAxis} />
-            <Tooltip content={<Tip format={(v) => `${fmt(v, false)} boxes`} />} cursor={{ fill: 'var(--panel-2)' }} />
-            {sizes.map((s, i) => <Bar key={s} dataKey={s} name={s} stackId="size" fill={SERIES[i % SERIES.length]} isAnimationActive={false} />)}
+            <Tooltip content={<Tip format={(v) => `${fmt(v, false)} boxes`} />} cursor={{ fill: 'var(--panel-2)', radius: 6 } as object} />
+            {sizes.map((s, i) => <Bar maxBarSize={56} key={s} dataKey={s} name={s} stackId="size" fill={SERIES[i % SERIES.length]} {...anim()} />)}
           </BarChart>
         </ResponsiveContainer>
         <p className="small muted">Boxes of each size by {period}{agent ? ` for ${agent}` : ''}, unloaded and loaded together{z.container_only ? ', on container vessels (10 TEU or more)' : ''}.
@@ -375,9 +376,9 @@ function SizesByAgent({ z, sizes }: { z: PortSizes; sizes: string[] }) {
         <BarChart data={top} layout="vertical" margin={{ top: 0, right: 56, bottom: 0, left: 0 }}>
           <XAxis type="number" hide />
           <YAxis type="category" dataKey="agent" {...axis} width={170} />
-          <Tooltip content={<Tip format={(v) => `${fmt(v, false)} boxes`} />} cursor={{ fill: 'var(--panel-2)' }} />
+          <Tooltip content={<Tip format={(v) => `${fmt(v, false)} boxes`} />} cursor={{ fill: 'var(--panel-2)', radius: 6 } as object} />
           {sizes.map((s, i) => (
-            <Bar key={s} dataKey={s} name={s} stackId="agent" fill={SERIES[i % SERIES.length]} isAnimationActive={false}>
+            <Bar maxBarSize={56} key={s} dataKey={s} name={s} stackId="agent" fill={SERIES[i % SERIES.length]} {...anim()}>
               {i === sizes.length - 1 && <LabelList dataKey="boxes" position="right" fontSize={11} fill="var(--muted)"
                 formatter={(v: unknown) => fmt(Number(v))} />}
             </Bar>))}
@@ -403,8 +404,8 @@ function CallBars({ data, classes, unit, height = 220 }: { data: Record<string, 
         <CartesianGrid vertical={false} stroke={C.grid} />
         <XAxis dataKey="name" {...axis} minTickGap={8} />
         <YAxis {...yAxis} />
-        <Tooltip content={<Tip format={(v) => `${fmt(v, false)} ${unit}`} />} cursor={{ fill: 'var(--panel-2)' }} />
-        {classes.map((c, i) => <Bar key={c} dataKey={c} name={c} fill={SERIES[i % SERIES.length]} isAnimationActive={false} />)}
+        <Tooltip content={<Tip format={(v) => `${fmt(v, false)} ${unit}`} />} cursor={{ fill: 'var(--panel-2)', radius: 6 } as object} />
+        {classes.map((c, i) => <Bar maxBarSize={56} key={c} dataKey={c} name={c} fill={SERIES[i % SERIES.length]} {...anim()} />)}
       </BarChart>
     </ResponsiveContainer>
   )
@@ -448,8 +449,8 @@ function CallPatterns({ z, labels, period }: { z: PortCalls; labels: string[]; p
             <CartesianGrid vertical={false} stroke={C.grid} />
             <XAxis dataKey="label" {...axis} minTickGap={16} />
             <YAxis {...yAxis} />
-            <Tooltip content={<Tip format={(v) => `${fmt(v)} a day`} />} />
-            {z.classes.map((c, i) => <Line key={c} dataKey={c} name={c} stroke={SERIES[i % SERIES.length]} strokeWidth={2} dot={false} connectNulls isAnimationActive={false} />)}
+            <Tooltip content={<Tip format={(v) => `${fmt(v)} a day`} />} cursor={LINE_CURSOR} />
+            {z.classes.map((c, i) => <Line activeDot={ACTIVE_DOT} type="monotone" key={c} dataKey={c} name={c} stroke={SERIES[i % SERIES.length]} strokeWidth={2.5} dot={false} connectNulls {...anim()} />)}
           </LineChart>
         </ResponsiveContainer>
       </>)}

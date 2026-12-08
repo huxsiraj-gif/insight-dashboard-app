@@ -1,5 +1,6 @@
+import { useId } from 'react'
 import {
-  Area, Bar, BarChart, CartesianGrid, Cell, ComposedChart, Line, LineChart, ReferenceLine,
+  Area, AreaChart, Bar, BarChart, CartesianGrid, Cell, ComposedChart, Line, LineChart, ReferenceLine,
   ResponsiveContainer, Scatter, ScatterChart, Tooltip, XAxis, YAxis, ZAxis,
 } from 'recharts'
 import type { Analysis, Row, TrendPoint } from '../api'
@@ -25,7 +26,29 @@ export function Tip({ active, payload, label, format = fmt }: TipProps & { forma
   )
 }
 
-export const axis = { tickLine: false, axisLine: false, tick: { fontSize: 11 } } as const
+export const axis = { tickLine: false, axisLine: false, tick: { fontSize: 11 }, tickMargin: 8 } as const
+
+/** Chart animation: a short draw-in, off when the user turns motion off (Settings → Appearance) or prints. */
+export const anim = () => {
+  const on = typeof document !== 'undefined' && document.documentElement.dataset.motion !== 'off'
+    && !window.matchMedia?.('(prefers-reduced-motion: reduce)').matches && !window.matchMedia?.('print').matches
+  return { isAnimationActive: on, animationDuration: 650, animationEasing: 'ease-out' as const }
+}
+/** Highlighted point on hover for line charts. */
+export const ACTIVE_DOT = { r: 5, strokeWidth: 2, stroke: 'var(--panel)' }
+/** Dashed vertical hover guide for line charts. */
+export const LINE_CURSOR = { stroke: 'var(--muted)', strokeWidth: 1, strokeDasharray: '4 4' }
+/** Soft fade under a line: put inside a chart, then fill={`url(#id)`}. */
+export function Fade({ id, color, top = 0.28 }: { id: string; color: string; top?: number }) {
+  return (
+    <defs>
+      <linearGradient id={id} x1="0" y1="0" x2="0" y2="1">
+        <stop offset="0%" stopColor={color} stopOpacity={top} />
+        <stop offset="100%" stopColor={color} stopOpacity={0} />
+      </linearGradient>
+    </defs>
+  )
+}
 export const yAxis = { ...axis, width: 56, tickFormatter: (v: number) => fmt(v) }
 
 export function Legend({ items }: { items: [string, string, ('line' | 'dash' | 'box')?][] }) {
@@ -44,11 +67,13 @@ export function Legend({ items }: { items: [string, string, ('line' | 'dash' | '
 
 export function Sparkline({ data }: { data: (number | null)[] }) {
   const d = data.map((v, i) => ({ i, v }))
+  const id = `spark${useId().replace(/:/g, '')}`
   return (
     <ResponsiveContainer width="100%" height={36}>
-      <LineChart data={d} margin={{ top: 4, bottom: 4, left: 0, right: 0 }}>
-        <Line dataKey="v" stroke={C.actual} strokeWidth={1.5} dot={false} isAnimationActive={false} />
-      </LineChart>
+      <AreaChart data={d} margin={{ top: 4, bottom: 2, left: 0, right: 0 }}>
+        <Fade id={id} color={C.actual} top={0.25} />
+        <Area dataKey="v" type="monotone" stroke={C.actual} strokeWidth={1.75} fill={`url(#${id})`} dot={false} isAnimationActive={false} />
+      </AreaChart>
     </ResponsiveContainer>
   )
 }
@@ -60,20 +85,22 @@ export function TrendChart({ data, height = 320, showBand = true, showTarget = t
   return (
     <ResponsiveContainer width="100%" height={height}>
       <ComposedChart data={d} margin={{ top: 8, right: 12, bottom: 0, left: 0 }}>
+        <Fade id="trendFade" color={C.actual} top={0.18} />
         <CartesianGrid stroke={C.grid} vertical={false} />
         <XAxis dataKey="period" {...axis} minTickGap={24} />
         <YAxis {...yAxis} />
-        <Tooltip content={<Tip />} />
-        {showBand && <Area dataKey="band" name="95% range" stroke="none" fill={C.forecast} fillOpacity={0.12} isAnimationActive={false} />}
+        <Tooltip content={<Tip />} cursor={LINE_CURSOR} />
+        <Area dataKey="actual" stroke="none" fill="url(#trendFade)" tooltipType="none" legendType="none" {...anim()} />
+        {showBand && <Area dataKey="band" name="95% range" stroke="none" fill={C.forecast} fillOpacity={0.12} {...anim()} />}
         {firstFc && <ReferenceLine x={firstFc.period} stroke={C.muted} strokeDasharray="2 4" />}
-        {showFit && <Line dataKey="fitted" name="Model fit" stroke={C.muted} strokeWidth={1} dot={false} strokeDasharray="2 3" isAnimationActive={false} />}
-        {showTarget && <Line dataKey="target" name="Target" stroke={C.target} strokeWidth={1.5} strokeDasharray="6 4" dot={false} isAnimationActive={false} connectNulls />}
-        <Line dataKey="actual" name="Actual" stroke={C.actual} strokeWidth={2} isAnimationActive={false}
+        {showFit && <Line type="monotone" dataKey="fitted" name="Model fit" stroke={C.muted} strokeWidth={1} dot={false} strokeDasharray="2 3" {...anim()} />}
+        {showTarget && <Line type="monotone" dataKey="target" name="Target" stroke={C.target} strokeWidth={1.5} strokeDasharray="6 4" dot={false} {...anim()} connectNulls />}
+        <Line activeDot={ACTIVE_DOT} type="monotone" dataKey="actual" name="Actual" stroke={C.actual} strokeWidth={2.5} {...anim()}
           dot={(props: { cx?: number; cy?: number; payload?: TrendPoint; index?: number }) =>
             props.payload?.anomaly
               ? <circle key={props.index} cx={props.cx} cy={props.cy} r={5} fill="var(--panel)" stroke={C.forecast} strokeWidth={2} />
               : <g key={props.index} />} />
-        <Line dataKey="forecast" name="Forecast" stroke={C.forecast} strokeWidth={2} strokeDasharray="5 4" dot={false} isAnimationActive={false} />
+        <Line type="monotone" dataKey="forecast" name="Forecast" stroke={C.forecast} strokeWidth={2.5} strokeDasharray="5 4" dot={false} {...anim()} />
       </ComposedChart>
     </ResponsiveContainer>
   )
@@ -86,8 +113,8 @@ export function BreakdownChart({ b }: { b: NonNullable<Analysis['breakdown']> })
       <BarChart data={rows} layout="vertical" margin={{ top: 0, right: 48, bottom: 0, left: 0 }}>
         <XAxis type="number" hide />
         <YAxis type="category" dataKey="name" {...axis} width={110} />
-        <Tooltip content={<Tip />} cursor={{ fill: 'var(--panel-2)' }} />
-        <Bar dataKey="value" name="Value" fill={C.actual} radius={[0, 4, 4, 0]} isAnimationActive={false}
+        <Tooltip content={<Tip />} cursor={{ fill: 'var(--panel-2)', radius: 6 } as object} />
+        <Bar maxBarSize={56} dataKey="value" name="Value" fill={C.actual} radius={[0, 6, 6, 0]} {...anim()}
           label={{ position: 'right', formatter: (v: unknown) => fmt(Number(v)), fontSize: 11, fill: 'var(--muted)' }} />
       </BarChart>
     </ResponsiveContainer>
@@ -102,10 +129,10 @@ export function Pareto({ b }: { b: NonNullable<Analysis['breakdown']> }) {
         <CartesianGrid stroke={C.grid} vertical={false} />
         <XAxis dataKey="name" {...axis} interval={0} angle={rows.length > 6 ? -30 : 0} textAnchor={rows.length > 6 ? 'end' : 'middle'} height={rows.length > 6 ? 50 : 24} />
         <YAxis {...axis} width={44} domain={[0, 1]} tickFormatter={(v: number) => share(v)} />
-        <Tooltip content={<Tip format={(v) => share(v)} />} />
+        <Tooltip content={<Tip format={(v) => share(v)} />} cursor={{ fill: 'var(--panel-2)', radius: 6 } as object} />
         <ReferenceLine y={0.8} stroke={C.muted} strokeDasharray="3 3" label={{ value: '80%', position: 'insideTopRight', fontSize: 11, fill: 'var(--muted)' }} />
-        <Bar dataKey="share" name="Share" fill={C.actual} radius={[4, 4, 0, 0]} isAnimationActive={false} />
-        <Line dataKey="cumulative" name="Cumulative" stroke={C.forecast} strokeWidth={2} dot={{ r: 3 }} isAnimationActive={false} />
+        <Bar maxBarSize={56} dataKey="share" name="Share" fill={C.actual} radius={[6, 6, 0, 0]} {...anim()} />
+        <Line activeDot={ACTIVE_DOT} type="monotone" dataKey="cumulative" name="Cumulative" stroke={C.forecast} strokeWidth={2.5} dot={{ r: 3 }} {...anim()} />
       </ComposedChart>
     </ResponsiveContainer>
   )
@@ -120,8 +147,8 @@ export function SegmentTrend({ rows, keys }: { rows: Row[]; keys: string[] }) {
           <CartesianGrid stroke={C.grid} vertical={false} />
           <XAxis dataKey="period" {...axis} minTickGap={24} />
           <YAxis {...yAxis} />
-          <Tooltip content={<Tip />} />
-          {keys.map((k, i) => <Line key={k} dataKey={k} name={k} stroke={SERIES[i % SERIES.length]} strokeWidth={2} dot={false} isAnimationActive={false} />)}
+          <Tooltip content={<Tip />} cursor={LINE_CURSOR} />
+          {keys.map((k, i) => <Line activeDot={ACTIVE_DOT} type="monotone" key={k} dataKey={k} name={k} stroke={SERIES[i % SERIES.length]} strokeWidth={2.5} dot={false} {...anim()} />)}
         </LineChart>
       </ResponsiveContainer>
     </>
@@ -136,14 +163,14 @@ export function TargetChart({ t }: { t: NonNullable<Analysis['targets']> }) {
         <CartesianGrid stroke={C.grid} vertical={false} />
         <XAxis dataKey="period" {...axis} minTickGap={24} />
         <YAxis {...yAxis} />
-        <Tooltip content={<Tip />} />
-        <Bar dataKey="value" name="Actual / forecast" radius={[3, 3, 0, 0]} isAnimationActive={false}>
+        <Tooltip content={<Tip />} cursor={{ fill: 'var(--panel-2)', radius: 6 } as object} />
+        <Bar maxBarSize={56} dataKey="value" name="Actual / forecast" radius={[6, 6, 0, 0]} {...anim()}>
           {rows.map((r, i) => (
             <Cell key={i} fill={r.target != null && (r.value ?? 0) < r.target ? C.below : r.future ? C.forecast : C.actual}
               fillOpacity={r.future ? 0.55 : 1} />
           ))}
         </Bar>
-        <Line dataKey="target" name="Target" stroke={C.target} strokeWidth={2} strokeDasharray="6 4" dot={false} isAnimationActive={false} connectNulls />
+        <Line type="monotone" dataKey="target" name="Target" stroke={C.target} strokeWidth={2.5} strokeDasharray="6 4" dot={false} {...anim()} connectNulls />
       </ComposedChart>
     </ResponsiveContainer>
   )
@@ -158,8 +185,8 @@ export function VarianceChart({ t }: { t: NonNullable<Analysis['targets']> }) {
         <XAxis dataKey="period" {...axis} minTickGap={24} />
         <YAxis {...yAxis} />
         <ReferenceLine y={0} stroke={C.muted} />
-        <Tooltip content={<Tip />} />
-        <Bar dataKey="variance" name="Variance" isAnimationActive={false}>
+        <Tooltip content={<Tip />} cursor={{ fill: 'var(--panel-2)', radius: 6 } as object} />
+        <Bar dataKey="variance" name="Variance" radius={[4, 4, 4, 4]} maxBarSize={40} {...anim()}>
           {rows.map((r, i) => <Cell key={i} fill={(r.variance ?? 0) >= 0 ? C.good : C.bad} fillOpacity={r.future ? 0.5 : 1} />)}
         </Bar>
       </BarChart>
@@ -177,7 +204,7 @@ export function Histogram({ bins }: { bins: { x0: number; x1: number; count: num
         <YAxis {...axis} width={40} allowDecimals={false} />
         <Tooltip content={({ active, payload }) => active && payload?.length
           ? <div className="tooltip"><b>{(payload[0].payload as { label: string }).label}</b>{String(payload[0].value)} rows</div> : null} />
-        <Bar dataKey="count" fill={C.actual} isAnimationActive={false} />
+        <Bar maxBarSize={56} dataKey="count" fill={C.actual} radius={[6, 6, 0, 0]} {...anim()} />
       </BarChart>
     </ResponsiveContainer>
   )
@@ -227,7 +254,7 @@ export function ScatterPlot({ points, x, y, color, slope, intercept }:
           <Tooltip content={({ active, payload }) => active && payload?.length ? (
             <div className="tooltip">{Object.entries(payload[0].payload as Row).map(([k, v]) =>
               <div key={k}><span>{k}</span><span>{typeof v === 'number' ? fmt(v) : String(v)}</span></div>)}</div>) : null} />
-          {keys.map((k, i) => <Scatter key={k} name={k} data={groups.get(k)} fill={SERIES[i]} fillOpacity={0.7} isAnimationActive={false} />)}
+          {keys.map((k, i) => <Scatter key={k} name={k} data={groups.get(k)} fill={SERIES[i]} fillOpacity={0.7} {...anim()} />)}
           {slope != null && intercept != null && Number.isFinite(lo) && (
             <ReferenceLine segment={[{ x: lo, y: intercept + slope * lo }, { x: hi, y: intercept + slope * hi }]}
               stroke={C.forecast} strokeDasharray="5 4" ifOverflow="extendDomain" />
@@ -257,13 +284,13 @@ export function ScenarioChart({ w, visible }: { w: import('../api').WhatIf; visi
         <CartesianGrid stroke={C.grid} vertical={false} />
         <XAxis dataKey="period" {...axis} minTickGap={24} />
         <YAxis {...yAxis} />
-        <Tooltip content={<Tip />} />
-        <Line dataKey="actual" name="Actual" stroke={C.actual} strokeWidth={2} dot={false} isAnimationActive={false} />
-        <Line dataKey="baseline" name="Baseline forecast" stroke={C.forecast} strokeWidth={2} strokeDasharray="5 4" dot={false} isAnimationActive={false} />
-        <Line dataKey="target" name="Target" stroke={C.target} strokeWidth={1.5} strokeDasharray="6 4" dot={false} isAnimationActive={false} connectNulls />
+        <Tooltip content={<Tip />} cursor={LINE_CURSOR} />
+        <Line activeDot={ACTIVE_DOT} type="monotone" dataKey="actual" name="Actual" stroke={C.actual} strokeWidth={2.5} dot={false} {...anim()} />
+        <Line type="monotone" dataKey="baseline" name="Baseline forecast" stroke={C.forecast} strokeWidth={2.5} strokeDasharray="5 4" dot={false} {...anim()} />
+        <Line type="monotone" dataKey="target" name="Target" stroke={C.target} strokeWidth={1.5} strokeDasharray="6 4" dot={false} {...anim()} connectNulls />
         {w.scenarios.map((s, j) => visible[j] !== false && (
-          <Line key={j} dataKey={`s${j}`} name={s.name} stroke={j === 0 ? C.scenario : SERIES[(j + 2) % SERIES.length]}
-            strokeWidth={2} dot={false} isAnimationActive={false} />
+          <Line activeDot={ACTIVE_DOT} type="monotone" key={j} dataKey={`s${j}`} name={s.name} stroke={j === 0 ? C.scenario : SERIES[(j + 2) % SERIES.length]}
+            strokeWidth={2.5} dot={false} {...anim()} />
         ))}
       </ComposedChart>
     </ResponsiveContainer>
