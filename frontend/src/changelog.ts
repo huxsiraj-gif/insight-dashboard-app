@@ -1,6 +1,7 @@
 // What's new, newest first. Shown in Settings → About.
 export const CHANGELOG: { version: string; date: string; items: string[] }[] = [
-  { version: '2.5.1', date: '2026-12-08', items: [    'Where a table holds both kinds of vessel, only container vessels (10 TEU or more) are counted by size; the few boxes on non-container vessels are left out.',
+  { version: '2.5.1', date: '2026-12-08', items: [
+    'Where a table holds both kinds of vessel, only container vessels (10 TEU or more) are counted by size; the few boxes on non-container vessels are left out.',
   ] },
   { version: '2.5.0', date: '2026-12-08', items: [
     'New “Containers by size” card on Port operations: 20ft, 40ft and 45ft boxes, unloaded and loaded, their share of all boxes, and the size mix by period.',
