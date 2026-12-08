@@ -1,5 +1,8 @@
 // What's new, newest first. Shown in Settings → About.
 export const CHANGELOG: { version: string; date: string; items: string[] }[] = [
+  { version: '2.30.0', date: '2026-12-08', items: [
+    'Traffic forecast is restyled as an outlook: a header panel with the next period’s forecast and its change, the total for the forecast horizon, the model’s accuracy and the number of unusual periods, beside a column for each coming period showing its forecast and 95% range. Unusual periods are listed as tags under the chart, models are ranked by accuracy with bars and an “in use” badge, and the forecast table shows each period’s range as a bar.',
+  ] },
   { version: '2.29.0', date: '2026-12-08', items: [
     'Performance targets is restyled as a scorecard: a glowing ring showing the year to date against target, a strip of squares for every period (green on target, red below, dashed for forecast), and readouts for periods on target, the current on-target streak, the latest period and the forecast against target. The detail table now has a bar for each period’s attainment with a mark at 100%, and forecast periods are tagged. With no target set, the page explains the three kinds of target you can choose.',
   ] },

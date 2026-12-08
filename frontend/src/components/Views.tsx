@@ -88,39 +88,83 @@ export function Overview({ a }: { a: Analysis }) {
 }
 
 export function ForecastView({ a }: { a: Analysis }) {
-  if (!a.forecast) return <div className="card muted">A traffic forecast needs a date column and at least 3 periods of port data.</div>
+  if (!a.forecast) return (
+    <div className="pt-none card">
+      <div className="pt-none-ico fc-ico"><svg viewBox="0 0 24 24" width="28" height="28" fill="none" stroke="currentColor" strokeWidth="1.8"><path d="M3 17l6-6 4 4 8-8 M15 7h6v6" /></svg></div>
+      <h2>Not enough data for a forecast yet</h2>
+      <p>A traffic forecast needs a date column and at least 3 periods of port data.</p>
+    </div>)
   const f = a.forecast
+  const rows = f.table
+  const lo = Math.min(...rows.map((r) => r.lower ?? r.forecast ?? Infinity))
+  const hi = Math.max(...rows.map((r) => r.upper ?? r.forecast ?? -Infinity))
+  const span = hi > lo ? hi - lo : 1
+  const P = (v: number | null | undefined) => v == null ? 0 : ((v - lo) / span) * 100
+  const ranked = Object.entries(f.scores).sort((x, y) => (x[1] ?? 9) - (y[1] ?? 9))
   return (
-    <>
+    <div className="fc">
+      <section className="fc-hero">
+        <div className="fc-id">
+          <div className="fc-kicker">Traffic forecast · outlook</div>
+          <h2>Next period <b>{fmt(f.next)}</b>
+            {f.next_change != null && <span className={`fc-chg ${f.next_change >= 0 ? 'up' : 'down'}`}>{f.next_change >= 0 ? '▲' : '▼'} {pct(f.next_change)}</span>}</h2>
+          <p>Projected with {f.model_name}, chosen because it had the smallest error on the last {f.holdout} periods held back for testing.</p>
+          <div className="fc-reads">
+            <div><b>{fmt(f.total)}</b><span>next {rows.length} periods</span></div>
+            <div><b>{f.accuracy == null ? '–' : share(f.accuracy)}</b><span>accuracy</span></div>
+            <div className={f.anomaly_labels.length ? 'warn' : ''}><b>{f.anomaly_labels.length}</b><span>unusual periods</span></div>
+          </div>
+        </div>
+        <div className="fc-ribbon" aria-label="Forecast range for each coming period">
+          {rows.map((r) => (
+            <div key={r.period} className="fc-col" title={`${r.period}: ${fmt(r.forecast)} (range ${fmt(r.lower)}–${fmt(r.upper)})`}>
+              <div className="fc-col-track">
+                <i className="rng" style={{ bottom: `${P(r.lower)}%`, height: `${Math.max(2, P(r.upper) - P(r.lower))}%` }} />
+                <i className="pt" style={{ bottom: `${P(r.forecast)}%` }} />
+              </div>
+              <span>{r.period.replace(/^(\w{3})\w* (\d{2})?(\d{2})$/, '$1 $3')}</span>
+            </div>))}
+        </div>
+      </section>
+
       <div className="card">
         <header>
           <h2>Forecast: {f.model_name}</h2>
           <Legend items={[['Actual', C.actual, 'line'], ['Forecast', C.forecast, 'dash'], ['95% range', C.forecast], ['Model fit', C.muted, 'dash']]} />
         </header>
         <TrendChart data={a.trend} height={360} showFit showTarget={false} />
-        <p className="small muted">Circled points are unusual periods, more than 2.6 standard deviations from the model fit
-          {f.anomaly_labels.length ? `: ${f.anomaly_labels.join(', ')}` : ' (none found)'}.</p>
+        <div className="fc-anom">
+          <span className="fc-anom-h">Unusual periods</span>
+          {f.anomaly_labels.length ? f.anomaly_labels.map((l) => <span key={l} className="fc-anom-chip">{l}</span>)
+            : <span className="muted small">none found</span>}
+          <span className="muted small fc-anom-n">circled on the chart · more than 2.6 standard deviations from the model fit</span>
+        </div>
       </div>
       <div className="cols">
         <div className="card">
           <header><h2>Model comparison</h2><span className="muted small">error on the last {f.holdout} periods held out</span></header>
-          <table><thead><tr><th>Model</th><th>Error (WAPE)</th><th>Accuracy</th></tr></thead>
-            <tbody>{Object.entries(f.scores).map(([k, v]) => (
-              <tr key={k} style={k === f.model_name ? { fontWeight: 600 } : undefined}>
-                <td>{k}{k === f.model_name ? ' ✓' : ''}</td><td>{v == null ? '–' : share(v)}</td><td>{v == null ? '–' : share(1 - v)}</td></tr>))}
-            </tbody></table>
-          {!Object.keys(f.scores).length && <p className="muted small">Too little history to compare models.</p>}
+          {!ranked.length ? <p className="muted small">Too little history to compare models.</p> : (
+            <div className="fc-models">
+              {ranked.map(([k, v], i) => (
+                <div key={k} className={`fc-model ${k === f.model_name ? 'on' : ''}`}>
+                  <span className="fc-rank">{String(i + 1).padStart(2, '0')}</span>
+                  <span className="fc-mname"><span>{k}</span>{k === f.model_name && <em>in use</em>}</span>
+                  <span className="fc-mbar"><i style={{ width: `${v == null ? 0 : Math.max(0, (1 - v)) * 100}%` }} /></span>
+                  <span className="fc-macc"><b>{v == null ? '–' : share(1 - v)}</b><small>err {v == null ? '–' : share(v)}</small></span>
+                </div>))}
+            </div>)}
         </div>
         <div className="card">
           <header><h2>Traffic forecast table</h2><span className="muted small">total {fmt(f.total)}</span></header>
-          <div className="scroll"><table>
-            <thead><tr><th>Period</th><th>Forecast</th><th>Low</th><th>High</th></tr></thead>
-            <tbody>{f.table.map((r) => <tr key={r.period}><td>{r.period}</td><td>{fmt(r.forecast, false)}</td>
-              <td>{fmt(r.lower, false)}</td><td>{fmt(r.upper, false)}</td></tr>)}</tbody>
+          <div className="scroll fc-table"><table>
+            <thead><tr><th>Period</th><th>Forecast</th><th>Low</th><th>High</th><th>Range</th></tr></thead>
+            <tbody>{rows.map((r) => <tr key={r.period}><td>{r.period}</td><td className="fc-f">{fmt(r.forecast, false)}</td>
+              <td>{fmt(r.lower, false)}</td><td>{fmt(r.upper, false)}</td>
+              <td><span className="fc-rbar"><i style={{ left: `${P(r.lower)}%`, width: `${Math.max(1, P(r.upper) - P(r.lower))}%` }} /><b style={{ left: `${P(r.forecast)}%` }} /></span></td></tr>)}</tbody>
           </table></div>
         </div>
       </div>
-    </>
+    </div>
   )
 }
 
