@@ -124,19 +124,59 @@ export function ForecastView({ a }: { a: Analysis }) {
   )
 }
 
+function Gauge({ v }: { v: number | null }) {
+  const r = 52, c = 2 * Math.PI * r, f = Math.max(0, Math.min(1, v ?? 0))
+  return (
+    <svg className="pt-gauge" viewBox="0 0 132 132" width="132" height="132" role="img" aria-label={`${share(v)} of target`}>
+      <defs><linearGradient id="pt-g" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stopColor="#38bdf8" /><stop offset="1" stopColor={f >= 1 ? '#34d399' : '#f472b6'} /></linearGradient></defs>
+      <circle cx="66" cy="66" r={r} className="trk" />
+      {[0.25, 0.5, 0.75].map((k) => <line key={k} x1="66" y1="8" x2="66" y2="14" className="tick" transform={`rotate(${k * 360} 66 66)`} />)}
+      <circle cx="66" cy="66" r={r} className="val" stroke="url(#pt-g)" strokeDasharray={`${f * c} ${c}`} transform="rotate(-90 66 66)" />
+      <text x="66" y="64" className="big">{v == null ? '–' : share(v)}</text>
+      <text x="66" y="84" className="sm">of target</text>
+    </svg>)
+}
+
 export function TargetsView({ a }: { a: Analysis }) {
   const t = a.targets
-  if (!t) return <div className="card muted">Choose a performance target in the sidebar (last year's traffic + growth, a fixed target such as budget TEU, or a target column) to compare against actual port performance.</div>
-  return (
-    <>
-      <div className="kpis">
-        <div className="kpi"><div className="l">{t.ytd.year} to date</div><div className="v">{share(t.ytd.attainment)}</div>
-          <div className="small muted">{fmt(t.ytd.actual)} of {fmt(t.ytd.target)}</div></div>
-        <div className="kpi"><div className="l">Periods on target</div><div className="v">{t.periods_hit} / {t.periods_with_target}</div></div>
-        {t.outlook.target > 0 && <div className="kpi"><div className="l">Forecast vs target (horizon)</div>
-          <div className={`v ${t.outlook.gap >= 0 ? 'good' : 'bad'}`}>{t.outlook.gap >= 0 ? '+' : ''}{fmt(t.outlook.gap)}</div>
-          <div className="small muted">{share(t.outlook.attainment)} of {fmt(t.outlook.target)}</div></div>}
+  if (!t) return (
+    <div className="pt-none card">
+      <div className="pt-none-ico"><svg viewBox="0 0 24 24" width="28" height="28" fill="none" stroke="currentColor" strokeWidth="1.8"><circle cx="12" cy="12" r="9" /><circle cx="12" cy="12" r="5" /><circle cx="12" cy="12" r="1.5" /></svg></div>
+      <h2>No performance target set yet</h2>
+      <p>Choose one in the sidebar to compare actual port performance against it:</p>
+      <div className="pt-none-opts">
+        <div><b>Last year + growth</b><span>last year’s traffic plus a growth rate</span></div>
+        <div><b>Fixed target</b><span>a set figure per period, such as budget TEU</span></div>
+        <div><b>Target column</b><span>a column in your data that holds the targets</span></div>
       </div>
+    </div>)
+  const past = t.rows.filter((r) => !r.future && r.target != null)
+  const last = past[past.length - 1]
+  let streak = 0
+  for (let i = past.length - 1; i >= 0 && (past[i].attainment ?? 0) >= 1; i--) streak++
+  const hitRate = t.periods_with_target ? t.periods_hit / t.periods_with_target : null
+  return (
+    <div className="pt">
+      <section className="pt-hero">
+        <Gauge v={t.ytd.attainment} />
+        <div className="pt-id">
+          <div className="pt-kicker">Performance targets · scorecard</div>
+          <h2>{t.ytd.year} to date: {fmt(t.ytd.actual)} <span>of {fmt(t.ytd.target)}</span></h2>
+          <div className="pt-strip" aria-label="Each period: on target, below target or forecast">
+            {t.rows.filter((r) => r.target != null).map((r) => {
+              const k = r.future ? 'fc' : (r.attainment ?? 0) >= 1 ? 'hit' : 'miss'
+              return <i key={r.period} className={k} title={`${r.period}: ${r.future ? 'forecast ' : ''}${share(r.attainment)}`} />
+            })}
+          </div>
+          <div className="pt-key"><span><i className="hit" />on target</span><span><i className="miss" />below</span><span><i className="fc" />forecast</span></div>
+        </div>
+        <div className="pt-reads">
+          <div><b>{t.periods_hit}<small>/{t.periods_with_target}</small></b><span>periods on target{hitRate != null ? ` · ${share(hitRate)}` : ''}</span></div>
+          <div className={streak ? 'good' : ''}><b>{streak}</b><span>on-target streak</span></div>
+          {last && <div className={(last.attainment ?? 0) >= 1 ? 'good' : 'bad'}><b>{share(last.attainment)}</b><span>latest · {last.period}</span></div>}
+          {t.outlook.target > 0 && <div className={t.outlook.gap >= 0 ? 'good' : 'bad'}><b>{t.outlook.gap >= 0 ? '+' : ''}{fmt(t.outlook.gap)}</b><span>forecast vs target · {share(t.outlook.attainment)}</span></div>}
+        </div>
+      </section>
       <div className="card">
         <header><h2>Target vs actual</h2>
           <Legend items={[['Met target', C.actual], ['Below target', C.below], ['Forecast', C.forecast], ['Target', C.target, 'dash']]} /></header>
@@ -144,17 +184,21 @@ export function TargetsView({ a }: { a: Analysis }) {
       </div>
       <div className="cols">
         <div className="card"><header><h2>Variance</h2><Legend items={[['Above', C.good], ['Below', C.bad]]} /></header><VarianceChart t={t} /></div>
-        <div className="card"><header><h2>Detail</h2></header>
-          <div className="scroll"><table>
+        <div className="card"><header><h2>Detail</h2><span className="muted small">bar marks 100% of target</span></header>
+          <div className="scroll pt-table"><table>
             <thead><tr><th>Period</th><th>Actual</th><th>Target</th><th>Variance</th><th>Attainment</th></tr></thead>
-            <tbody>{t.rows.map((r) => (
-              <tr key={r.period} className={r.future ? 'muted' : undefined}>
-                <td>{r.period}{r.future ? ' (fc)' : ''}</td><td>{fmt(r.future ? r.forecast : r.actual, false)}</td>
-                <td>{fmt(r.target, false)}</td><td className={tone(r.variance)}>{fmt(r.variance, false)}</td><td>{share(r.attainment)}</td>
-              </tr>))}</tbody>
+            <tbody>{t.rows.map((r) => {
+              const at = r.attainment
+              return (
+                <tr key={r.period} className={r.future ? 'fc' : undefined}>
+                  <td>{r.period}{r.future && <span className="pt-fc">forecast</span>}</td><td>{fmt(r.future ? r.forecast : r.actual, false)}</td>
+                  <td>{fmt(r.target, false)}</td><td className={tone(r.variance)}>{fmt(r.variance, false)}</td>
+                  <td>{at == null ? <span className="muted">–</span> : <span className="pt-att"><span className="pt-att-bar"><i className={at != null && at >= 1 ? 'hit' : 'miss'} style={{ width: `${Math.min(100, (at ?? 0) / 1.25 * 100)}%` }} /><em /></span>{share(at)}</span>}</td>
+                </tr>)
+            })}</tbody>
           </table></div>
         </div>
       </div>
-    </>
+    </div>
   )
 }

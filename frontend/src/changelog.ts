@@ -1,5 +1,8 @@
 // What's new, newest first. Shown in Settings → About.
 export const CHANGELOG: { version: string; date: string; items: string[] }[] = [
+  { version: '2.29.0', date: '2026-12-08', items: [
+    'Performance targets is restyled as a scorecard: a glowing ring showing the year to date against target, a strip of squares for every period (green on target, red below, dashed for forecast), and readouts for periods on target, the current on-target streak, the latest period and the forecast against target. The detail table now has a bar for each period’s attainment with a mark at 100%, and forecast periods are tagged. With no target set, the page explains the three kinds of target you can choose.',
+  ] },
   { version: '2.28.0', date: '2026-12-08', items: [
     'Capacity scenarios is restyled as a planning deck: a header panel with the baseline, the best scenario, the baseline against target and the elasticity; capacity drivers with a live “10% more driver gives …” readout and the formula shown plainly; each scenario as its own colour-coded card with sliders and number boxes for traffic volume, tariff / driver and operating cost, and its projected total, change on baseline and share of target right on the card; an Add scenario tile; scenario sets saved by name on the page and reloaded with one click; Compare as bars either side of the baseline; and the target gap as a progress bar with the extra traffic needed.',
   ] },
