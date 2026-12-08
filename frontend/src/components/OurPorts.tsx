@@ -106,20 +106,33 @@ export function OurPorts({ id, cfg, ps, setCfg, openPortOps, openSettings }: Pro
           {vol.size > 0 && <p className="small muted" style={{ margin: 0 }}>Bars show {unitName} in your data, current filters.</p>}
         </div>
 
-        <div className={`card port-detail op-detail k-${kindKey(sel.kind)}`}>
-          <div className="port-photo">
-            <img key={sel.id + aerial} src={aerial && sel.aerial ? sel.aerial : sel.photo} alt={sel.name} />
-            <div className="op-cap"><span className="op-code">{sel.short}</span><div><span className="op-kind">{sel.kind}</span><h2>{sel.name}</h2></div></div>
-            {sel.aerial && (
-              <div className="segmented photo-toggle">
-                <button className={!aerial ? 'on' : ''} onClick={() => setAerial(false)}>Photo</button>
-                <button className={aerial ? 'on' : ''} onClick={() => setAerial(true)}>Aerial</button>
-              </div>)}
+        <div className={`card port-detail op-detail v3 k-${kindKey(sel.kind)}`}>
+          <header className="op-dh">
+            <span className="op-code">{sel.short}</span>
+            <div className="op-dh-t"><span className="op-kind">{sel.kind}</span><h2>{sel.name}</h2></div>
+          </header>
+          <div className="op-dbody">
+            <figure className="op-fig">
+              <img key={sel.id + aerial} src={aerial && sel.aerial ? sel.aerial : sel.photo} alt={sel.name} />
+              {sel.aerial && (
+                <div className="segmented photo-toggle">
+                  <button className={!aerial ? 'on' : ''} onClick={() => setAerial(false)}>Photo</button>
+                  <button className={aerial ? 'on' : ''} onClick={() => setAerial(true)}>Aerial</button>
+                </div>)}
+            </figure>
+            <div className="op-dinfo">
+              <span className="op-role">{sel.role}</span>
+              <p>{sel.text}</p>
+            </div>
           </div>
-          <span className="op-role">{sel.role}</span>
-          <p style={{ margin: 0 }}>{sel.text}</p>
-          <dl className="op-specs">{sel.facts.map(([k, v]) => <div key={k}><dt>{k}</dt><dd>{v}</dd></div>)}</dl>
-          <div className="op-svc">{sel.services.map((s) => <span key={s}>{s}</span>)}</div>
+          <div className="op-block">
+            <span className="op-sub">Key facts</span>
+            <dl className="op-specs">{sel.facts.map(([k, v]) => <div key={k}><dt>{k}</dt><dd>{v}</dd></div>)}</dl>
+          </div>
+          <div className="op-block">
+            <span className="op-sub">Services</span>
+            <div className="op-svc">{sel.services.map((s) => <span key={s}>{s}</span>)}</div>
+          </div>
 
           <div className="in-data">
             <span className="op-sub">In your data</span>
