@@ -7,6 +7,7 @@ import { WhatIfView } from './components/WhatIfView'
 import { OurPorts } from './components/OurPorts'
 import { PortView, Skeleton, loadPort, portKey, type PortSettings } from './components/PortView'
 import { SettingsView } from './components/Settings'
+import { SignOutDialog } from './components/SignOut'
 import { Icon } from './components/Icon'
 import { HelpView } from './components/Help'
 import { StatusBanners, Toaster } from './components/Feedback'
@@ -171,6 +172,7 @@ function Dashboard({ canLogout, onLogout, me, onSignedOut }: { canLogout: boolea
   const [collapsed, setCollapsed] = useState(() => localStorage.getItem('insight:nav') === 'collapsed')
   useEffect(() => { localStorage.setItem('insight:nav', collapsed ? 'collapsed' : 'open') }, [collapsed])
   const [searching, setSearching] = useState(false)
+  const [outAsk, setOutAsk] = useState(false)
   const [home, setHome] = useState(() => sessionStorage.getItem('insight:home') !== 'seen')
   useEffect(() => { if (!home) sessionStorage.setItem('insight:home', 'seen') }, [home])
   const [welcome, setWelcome] = useState(false)
@@ -319,14 +321,17 @@ function Dashboard({ canLogout, onLogout, me, onSignedOut }: { canLogout: boolea
       run: () => { toast('Preparing Excel report…', 'info'); api.download(id, 'xlsx', cfg).catch((e: Error) => setErr(e.message)) } }] : []),
     ...(canLogout ? [{ id: 'a-out', label: 'Sign out', group: 'Actions', icon: 'logout', keys: 'log out', run: () => signOut() }] : []),
   ]
-  const signOut = () => { if (confirm('Sign out of MPL Port Insights?')) { toast('Signed out', 'info'); sessionStorage.removeItem('insight:home'); onLogout() } }
-  if (home) return (<><Toaster />{searching && <Search items={searchItems} onClose={() => setSearching(false)} />}<Home name={me && canLogout && !me.shared ? me.name : null} go={go} readouts={readouts} onLogout={canLogout ? signOut : null}
+  const signOut = () => { setSearching(false); setOutAsk(true) }
+  const outDlg = outAsk && <SignOutDialog me={me} onCancel={() => setOutAsk(false)}
+    onConfirm={() => { toast('Signed out', 'info'); sessionStorage.removeItem('insight:home'); onLogout() }} />
+  if (home) return (<><Toaster />{outDlg}{searching && <Search items={searchItems} onClose={() => setSearching(false)} />}<Home name={me && canLogout && !me.shared ? me.name : null} go={go} readouts={readouts} onLogout={canLogout ? signOut : null}
     role={me && canLogout ? (me.shared ? 'Shared password' : me.role_label) : null} /></>)
 
   return (
     <div className={`shell ${collapsed ? 'collapsed' : ''}`}>
       {searching && <Search items={searchItems} onClose={() => setSearching(false)} />}
       <Toaster />
+      {outDlg}
       {welcome && <Welcome chips={chips} onClose={(forever) => { setWelcome(false); if (forever) localStorage.setItem('insight:welcome', 'off') }} />}
       {pending && <ImportDialog preview={pending} datasets={datasets ?? []} onClose={() => setPending(null)} onDone={imported} />}
       <nav className={`nav ${navOpen ? 'open' : ''}`}>
@@ -407,7 +412,7 @@ function Dashboard({ canLogout, onLogout, me, onSignedOut }: { canLogout: boolea
         {tab === 'Settings' ? (
           <SettingsView datasets={datasets ?? []} id={id} setId={setId} detail={detail} cfg={cfg} setCfg={setCfg} ps={ps} setPs={setPs}
             db={db} onFiles={upload} onSample={() => { setBusy(true); api.sample().then(onCreated).catch((e: Error) => toast(e.message, 'bad')).finally(() => setBusy(false)) }}
-            onDelete={remove} busy={busy} prefs={prefs} setPrefs={setPrefs} canLogout={canLogout} onLogout={onLogout} me={me} onSignedOut={onSignedOut} />
+            onDelete={remove} busy={busy} prefs={prefs} setPrefs={setPrefs} canLogout={canLogout} onLogout={signOut} me={me} onSignedOut={onSignedOut} />
         ) : tab === 'Help' ? <HelpView />
         : tab === 'Our ports' ? <OurPorts id={id} cfg={cfg} ps={ps} setCfg={setCfg} openPortOps={() => go('Port operations')} openSettings={() => go('Settings')} />
         : loading || (id && (!cfg || !detail || !ps)) ? <Skeleton /> : !id ? (

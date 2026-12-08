@@ -1,5 +1,8 @@
 // What's new, newest first. Shown in Settings → About.
 export const CHANGELOG: { version: string; date: string; items: string[] }[] = [
+  { version: '2.37.0', date: '2026-12-08', items: [
+    'Signing out now asks in the app’s own console-style window instead of the browser’s plain box: it shows who is signed in and their access, notes that appearance and saved choices stay on this device and that port data is not affected, and offers Stay signed in or Sign out (Enter signs out, Esc stays). It is used everywhere you can sign out: the home screen, the sidebar, search and Settings → My account.',
+  ] },
   { version: '2.36.0', date: '2026-12-08', items: [
     'Settings is restyled as a control panel: a dark, numbered section rail with a glowing marker; a header panel naming the section you are on, what it covers and its place in the list, with a status strip showing the table in use, its records, where data is stored, the current look and who is signed in. Port data now shows the database table, records, columns and last update as tiles, and resetting this device sits in its own clearly marked danger zone. All settings work as before.',
   ] },
