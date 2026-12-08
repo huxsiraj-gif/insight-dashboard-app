@@ -1,5 +1,8 @@
 // What's new, newest first. Shown in Settings → About.
 export const CHANGELOG: { version: string; date: string; items: string[] }[] = [
+  { version: '2.28.0', date: '2026-12-08', items: [
+    'Capacity scenarios is restyled as a planning deck: a header panel with the baseline, the best scenario, the baseline against target and the elasticity; capacity drivers with a live “10% more driver gives …” readout and the formula shown plainly; each scenario as its own colour-coded card with sliders and number boxes for traffic volume, tariff / driver and operating cost, and its projected total, change on baseline and share of target right on the card; an Add scenario tile; scenario sets saved by name on the page and reloaded with one click; Compare as bars either side of the baseline; and the target gap as a progress bar with the extra traffic needed.',
+  ] },
   { version: '2.27.0', date: '2026-12-08', items: [
     'Operational statistics is restyled as an instrument bay: a header panel with rows in view, number columns, columns with outliers and the strongest link between two columns; column profiles with a box plot of each column’s spread, a bar for missing values, the median highlighted, skew and outliers flagged (click a row to see its distribution); the distribution chart with mean, median, standard deviation and shape beneath it; a cleaner correlation grid with the strongest links listed (click one to plot it); and the relationship chart labelled as strong, moderate or weak, positive or negative.',
   ] },
