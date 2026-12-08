@@ -1,5 +1,8 @@
 // What's new, newest first. Shown in Settings → About.
 export const CHANGELOG: { version: string; date: string; items: string[] }[] = [
+  { version: '2.27.0', date: '2026-12-08', items: [
+    'Operational statistics is restyled as an instrument bay: a header panel with rows in view, number columns, columns with outliers and the strongest link between two columns; column profiles with a box plot of each column’s spread, a bar for missing values, the median highlighted, skew and outliers flagged (click a row to see its distribution); the distribution chart with mean, median, standard deviation and shape beneath it; a cleaner correlation grid with the strongest links listed (click one to plot it); and the relationship chart labelled as strong, moderate or weak, positive or negative.',
+  ] },
   { version: '2.26.0', date: '2026-12-08', items: [
     'Snapshots & alerts is restyled as a watch station: a header panel counting triggered alerts, alerts that are OK, snapshots and saved views; alerts as status cards with a coloured light (a pulsing red light when triggered), the rule in words and the current value; a new-alert builder that reads as a sentence (“Alert me when … is below … %”); snapshots on a timeline, with the comparison to now showing each change in green or red; and saved views as cards showing their settings, applied with one click. Snapshots and views are now named in a box on the page instead of a pop-up.',
   ] },

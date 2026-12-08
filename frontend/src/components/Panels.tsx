@@ -1,11 +1,28 @@
 import { useEffect, useRef, useState } from 'react'
-import { api, type Alert, type Analysis, type Config, type Dataset, type DatasetDetail, type Row, type SavedItem } from '../api'
+import { api, type Alert, type Analysis, type Config, type Dataset, type DatasetDetail, type Row, type SavedItem, type Stat } from '../api'
 import { fmt, pct, share } from '../format'
 import { Heatmap, Histogram, ScatterPlot } from './Charts'
 import { Icon } from './Icon'
 import { ago } from '../prefs'
 
 // ------------------------------------------------------------------ statistics
+const skewWord = (k: number | null) => k == null ? '–' : Math.abs(k) < 0.5 ? 'balanced' : k > 0 ? (k > 1 ? 'long right tail' : 'right lean') : (k < -1 ? 'long left tail' : 'left lean')
+const rWord = (r: number) => { const m = Math.abs(r); return `${m >= 0.7 ? 'strong' : m >= 0.4 ? 'moderate' : m >= 0.2 ? 'weak' : 'no clear'} ${m >= 0.2 ? (r > 0 ? 'positive' : 'negative') : ''}`.trim() }
+
+function BoxPlot({ s, lo, hi }: { s: Stat; lo: number; hi: number }) {
+  if (s.min == null || s.max == null || s.q1 == null || s.q3 == null || s.median == null || hi <= lo) return <span className="muted">–</span>
+  const X = (v: number) => 2 + ((v - lo) / (hi - lo)) * 116
+  return (
+    <svg className="os-box" width="120" height="22" viewBox="0 0 120 22" role="img"
+      aria-label={`min ${fmt(s.min)}, Q1 ${fmt(s.q1)}, median ${fmt(s.median)}, Q3 ${fmt(s.q3)}, max ${fmt(s.max)}`}>
+      <line x1={X(s.min)} x2={X(s.max)} y1="11" y2="11" className="w" />
+      <line x1={X(s.min)} x2={X(s.min)} y1="6" y2="16" className="w" />
+      <line x1={X(s.max)} x2={X(s.max)} y1="6" y2="16" className="w" />
+      <rect x={X(s.q1)} width={Math.max(2, X(s.q3) - X(s.q1))} y="4" height="14" rx="3" className="b" />
+      <line x1={X(s.median)} x2={X(s.median)} y1="3" y2="19" className="m" />
+    </svg>)
+}
+
 export function StatsView({ id, a, cfg, detail }: { id: string; a: Analysis; cfg: Config; detail: DatasetDetail }) {
   const nums = a.stats.map((s) => s.column)
   const cats = detail.columns_info.filter((c) => (a.types[c.name]) === 'category').map((c) => c.name)
@@ -14,46 +31,103 @@ export function StatsView({ id, a, cfg, detail }: { id: string; a: Analysis; cfg
   const [y, setY] = useState(cfg.measure)
   const [color, setColor] = useState<string | null>(cfg.segment_col)
   const [sc, setSc] = useState<Awaited<ReturnType<typeof api.scatter>> | null>(null)
+  const distRef = useRef<HTMLElement>(null)
   useEffect(() => {
     if (!x || !y) return
     api.scatter(id, cfg, x, y, color).then(setSc).catch(() => setSc(null))
   }, [id, cfg, x, y, color])
 
+  const withOut = a.stats.filter((s) => s.outliers > 0).length
+  const { columns: cc, matrix } = a.correlations
+  const pairs: { a: string; b: string; r: number }[] = []
+  matrix.forEach((row, i) => row.forEach((v, j) => { if (j > i && v != null) pairs.push({ a: cc[i], b: cc[j], r: v }) }))
+  pairs.sort((p, q) => Math.abs(q.r) - Math.abs(p.r))
+  const top = pairs[0]
+  const hs = a.stats.find((s) => s.column === hist)
+  const pickHist = (c: string) => { setHist(c); distRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' }) }
+  const showPair = (p: { a: string; b: string }) => { setX(p.a); setY(p.b) }
+
   return (
-    <>
-      <div className="card">
-        <header><h2>Operational statistics</h2><span className="muted small">{a.kpis.rows.toLocaleString()} rows in view</span></header>
-        <div className="scroll"><table>
-          <thead><tr>{['Column', 'Count', 'Missing', 'Mean', 'Std dev', 'Min', 'Q1', 'Median', 'Q3', 'Max', 'Skew', 'Outliers'].map((h) => <th key={h}>{h}</th>)}</tr></thead>
-          <tbody>{a.stats.map((s) => (
-            <tr key={s.column}><td>{s.column}</td><td>{s.count}</td><td>{s.missing}</td><td>{fmt(s.mean)}</td><td>{fmt(s.std)}</td>
-              <td>{fmt(s.min)}</td><td>{fmt(s.q1)}</td><td>{fmt(s.median)}</td><td>{fmt(s.q3)}</td><td>{fmt(s.max)}</td>
-              <td>{s.skew == null ? '–' : s.skew.toFixed(2)}</td><td className={s.outliers ? 'warn' : undefined}>{s.outliers}</td></tr>))}</tbody>
+    <div className="os">
+      <section className="os-hero">
+        <div className="os-id">
+          <div className="os-kicker">Operational statistics · instrument bay</div>
+          <h2>How your numbers behave</h2>
+          <p>Spread, gaps, outliers and links between every number column, for the rows in your current view.</p>
+        </div>
+        <div className="os-reads">
+          <div><b>{a.kpis.rows.toLocaleString()}</b><span>rows in view</span></div>
+          <div><b>{nums.length}</b><span>number columns</span></div>
+          <div className={withOut ? 'warn' : ''}><b>{withOut}</b><span>with outliers</span></div>
+          <div className="wide" title={top ? `${top.a} × ${top.b}` : undefined}>
+            <b>{top ? `r ${top.r >= 0 ? '+' : ''}${top.r.toFixed(2)}` : '–'}</b>
+            <span>{top ? `strongest link · ${top.a} × ${top.b}` : 'strongest link'}</span></div>
+        </div>
+      </section>
+
+      <section className="card">
+        <header><h2>Column profiles</h2><span className="muted small">box: middle half of values, line: median · click a row to see its distribution</span></header>
+        <div className="scroll os-table"><table>
+          <thead><tr>{['Column', 'Count', 'Missing', 'Mean', 'Std dev', 'Min', 'Q1', 'Median', 'Q3', 'Max', 'Spread', 'Skew', 'Outliers'].map((h) => <th key={h}>{h}</th>)}</tr></thead>
+          <tbody>{a.stats.map((s) => {
+            const n = s.count + s.missing
+            const miss = n ? s.missing / n : 0
+            return (
+              <tr key={s.column} className={hist === s.column ? 'on' : ''} onClick={() => pickHist(s.column)} tabIndex={0}
+                onKeyDown={(e) => { if (e.key === 'Enter') pickHist(s.column) }}>
+                <td className="os-col">{s.column}</td><td>{s.count.toLocaleString()}</td>
+                <td><span className="os-miss"><i style={{ width: `${Math.max(miss ? 4 : 0, miss * 100)}%` }} /></span>{s.missing ? s.missing.toLocaleString() : '0'}</td>
+                <td>{fmt(s.mean)}</td><td>{fmt(s.std)}</td>
+                <td>{fmt(s.min)}</td><td>{fmt(s.q1)}</td><td className="os-med">{fmt(s.median)}</td><td>{fmt(s.q3)}</td><td>{fmt(s.max)}</td>
+                <td><BoxPlot s={s} lo={s.min ?? 0} hi={s.max ?? 0} /></td>
+                <td><span className={`os-skew ${s.skew != null && Math.abs(s.skew) >= 1 ? 'hi' : ''}`} title={skewWord(s.skew)}>{s.skew == null ? '–' : s.skew.toFixed(2)}</span></td>
+                <td>{s.outliers ? <span className="os-out">{s.outliers}</span> : <span className="muted">0</span>}</td></tr>)
+          })}</tbody>
         </table></div>
-      </div>
+      </section>
+
       <div className="cols">
-        <div className="card">
+        <section className="card" ref={distRef}>
           <header><h2>Distribution</h2>
-            <select style={{ width: 180 }} value={hist} onChange={(e) => setHist(e.target.value)}>{nums.map((n) => <option key={n}>{n}</option>)}</select></header>
+            <select aria-label="Column" className="os-sel" value={hist} onChange={(e) => setHist(e.target.value)}>{nums.map((n) => <option key={n}>{n}</option>)}</select></header>
           {a.histograms[hist] ? <Histogram bins={a.histograms[hist]} /> : <p className="muted">Not enough distinct values.</p>}
-        </div>
-        <div className="card">
-          <header><h2>Correlation</h2><span className="muted small">Pearson r; blue positive, red negative</span></header>
-          {a.correlations.matrix.length ? <Heatmap c={a.correlations} /> : <p className="muted">Needs two or more number columns.</p>}
-        </div>
+          {hs && (
+            <div className="os-mini">
+              <div><span>mean</span><b>{fmt(hs.mean)}</b></div>
+              <div><span>median</span><b>{fmt(hs.median)}</b></div>
+              <div><span>std dev</span><b>{fmt(hs.std)}</b></div>
+              <div><span>shape</span><b>{skewWord(hs.skew)}</b></div>
+            </div>)}
+        </section>
+        <section className="card">
+          <header><h2>Correlation</h2><span className="muted small">Pearson r · blue positive, red negative</span></header>
+          {matrix.length ? <div className="os-heat"><Heatmap c={a.correlations} /></div> : <p className="muted">Needs two or more number columns.</p>}
+          {pairs.length > 0 && (
+            <div className="os-pairs">
+              <div className="os-pairs-h">Strongest links · click to plot</div>
+              {pairs.slice(0, 4).map((p) => (
+                <button key={p.a + p.b} className="os-pair" onClick={() => showPair(p)}>
+                  <span className="os-pair-n">{p.a} <i>×</i> {p.b}</span>
+                  <span className="os-pair-bar"><i className={p.r >= 0 ? 'pos' : 'neg'} style={{ width: `${Math.abs(p.r) * 100}%` }} /></span>
+                  <b className={p.r >= 0 ? 'pos' : 'neg'}>{p.r >= 0 ? '+' : ''}{p.r.toFixed(2)}</b>
+                </button>))}
+            </div>)}
+        </section>
       </div>
-      <div className="card">
+
+      <section className="card">
         <header><h2>Relationship</h2>
-          <span className="small muted">{sc?.r != null && <>r = {sc.r.toFixed(2)} · slope {fmt(sc.slope)} · {sc.points.length} points</>}</span></header>
-        <div className="grid2" style={{ gridTemplateColumns: 'repeat(3, 1fr)', marginBottom: 12 }}>
-          <label>X<select value={x} onChange={(e) => setX(e.target.value)}>{nums.map((n) => <option key={n}>{n}</option>)}</select></label>
-          <label>Y<select value={y} onChange={(e) => setY(e.target.value)}>{nums.map((n) => <option key={n}>{n}</option>)}</select></label>
-          <label>Colour by<select value={color ?? ''} onChange={(e) => setColor(e.target.value || null)}>
+          {sc?.r != null && <span className={`os-r ${sc.r >= 0 ? 'pos' : 'neg'}`}>{rWord(sc.r)} · r {sc.r.toFixed(2)}</span>}</header>
+        <div className="os-ctl">
+          <label><span>X axis</span><select value={x} onChange={(e) => setX(e.target.value)}>{nums.map((n) => <option key={n}>{n}</option>)}</select></label>
+          <label><span>Y axis</span><select value={y} onChange={(e) => setY(e.target.value)}>{nums.map((n) => <option key={n}>{n}</option>)}</select></label>
+          <label><span>Colour by</span><select value={color ?? ''} onChange={(e) => setColor(e.target.value || null)}>
             <option value="">None</option>{cats.map((n) => <option key={n}>{n}</option>)}</select></label>
+          {sc && <div className="os-ctl-read"><span>slope <b>{fmt(sc.slope)}</b></span><span>points <b>{sc.points.length.toLocaleString()}</b></span></div>}
         </div>
         {sc && <ScatterPlot points={sc.points} x={x} y={y} color={color} slope={sc.slope} intercept={sc.intercept} />}
-      </div>
-    </>
+      </section>
+    </div>
   )
 }
 
