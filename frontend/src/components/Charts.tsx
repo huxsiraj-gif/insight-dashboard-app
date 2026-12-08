@@ -6,6 +6,9 @@ import {
 import type { Analysis, Row, TrendPoint } from '../api'
 import { C, SERIES, fmt, pct, share } from '../format'
 
+/** A bar's gradient fill back to its plain colour, for swatches. */
+const solid = (c?: string) => (c?.startsWith('url(#g-') ? `var(--${c.slice(7, -1)})` : c)
+
 type TipItem = { name?: string | number; value?: unknown; color?: string; dataKey?: unknown; payload?: Record<string, unknown> }
 type TipProps = { active?: boolean; payload?: readonly TipItem[]; label?: unknown }
 
@@ -20,7 +23,7 @@ export function Tip({ active, payload, label, format = fmt }: TipProps & { forma
         if (seen.has(name) || p.value == null) return null
         seen.add(name)
         const v = Array.isArray(p.value) ? `${format(p.value[0])} – ${format(p.value[1])}` : format(Number(p.value))
-        return <div key={name}><span><i className="swatch" style={{ background: p.color }} />{name}</span><span>{v}</span></div>
+        return <div key={name}><span><i className="swatch" style={{ background: solid(p.color), color: solid(p.color) }} />{name}</span><span>{v}</span></div>
       })}
     </div>
   )
@@ -34,6 +37,40 @@ export const anim = () => {
     && !window.matchMedia?.('(prefers-reduced-motion: reduce)').matches && !window.matchMedia?.('print').matches
   return { isAnimationActive: on, animationDuration: 650, animationEasing: 'ease-out' as const }
 }
+const GRAD_KEYS = ['s1', 's2', 's3', 's4', 's5', 's6', 'c-actual', 'c-forecast', 'c-scenario', 'c-below', 'c-target', 'c-good', 'c-bad']
+/** Gradient fill for a bar colour: bright at the top, deeper at the base. Defined once in <ChartDefs />. */
+export const grad = (color: string) => {
+  const m = /^var\(--([\w-]+)\)$/.exec(color)
+  return m && GRAD_KEYS.includes(m[1]) ? `url(#g-${m[1]})` : color
+}
+/** Shared SVG gradients and the line glow, rendered once for the whole app. */
+export function ChartDefs() {
+  return (
+    <svg width="0" height="0" style={{ position: 'absolute' }} aria-hidden="true" focusable="false">
+      <defs>
+        {GRAD_KEYS.map((k) => (
+          <linearGradient key={k} id={`g-${k}`} x1="0" y1="0" x2="0" y2="1">
+            <stop offset="0%" style={{ stopColor: `var(--${k})`, stopOpacity: 1 }} />
+            <stop offset="100%" style={{ stopColor: `var(--${k})`, stopOpacity: 0.55 }} />
+          </linearGradient>))}
+        <filter id="glow" x="-10%" y="-40%" width="120%" height="180%">
+          <feGaussianBlur in="SourceGraphic" stdDeviation="3.5" result="b" />
+          <feColorMatrix in="b" type="matrix" values="1 0 0 0 0  0 1 0 0 0  0 0 1 0 0  0 0 0 .55 0" result="g" />
+          <feMerge><feMergeNode in="g" /><feMergeNode in="SourceGraphic" /></feMerge>
+        </filter>
+      </defs>
+    </svg>
+  )
+}
+/** A pulsing marker on the last point of a line (pass the index of the last value). */
+export const endDot = (last: number, color: string) =>
+  (props: { cx?: number; cy?: number; index?: number }) => props.index === last && props.cx != null && props.cy != null
+    ? <g key={props.index} className="end-dot"><circle cx={props.cx} cy={props.cy} r={9} fill={color} className="pulse" />
+        <circle cx={props.cx} cy={props.cy} r={4.5} fill={color} stroke="var(--panel)" strokeWidth={2} /></g>
+    : <g key={props.index} />
+const lastIdx = <T,>(rows: T[], f: (r: T) => unknown) => { for (let i = rows.length - 1; i >= 0; i--) if (f(rows[i]) != null) return i; return -1 }
+export { lastIdx }
+
 /** Highlighted point on hover for line charts. */
 export const ACTIVE_DOT = { r: 5, strokeWidth: 2, stroke: 'var(--panel)' }
 /** Dashed vertical hover guide for line charts. */
@@ -99,7 +136,7 @@ export function TrendChart({ data, height = 320, showBand = true, showTarget = t
           dot={(props: { cx?: number; cy?: number; payload?: TrendPoint; index?: number }) =>
             props.payload?.anomaly
               ? <circle key={props.index} cx={props.cx} cy={props.cy} r={5} fill="var(--panel)" stroke={C.forecast} strokeWidth={2} />
-              : <g key={props.index} />} />
+              : endDot(lastIdx(d, (p) => p.actual), C.actual)(props)} />
         <Line type="monotone" dataKey="forecast" name="Forecast" stroke={C.forecast} strokeWidth={2.5} strokeDasharray="5 4" dot={false} {...anim()} />
       </ComposedChart>
     </ResponsiveContainer>
@@ -114,7 +151,7 @@ export function BreakdownChart({ b }: { b: NonNullable<Analysis['breakdown']> })
         <XAxis type="number" hide />
         <YAxis type="category" dataKey="name" {...axis} width={110} />
         <Tooltip content={<Tip />} cursor={{ fill: 'var(--panel-2)', radius: 6 } as object} />
-        <Bar maxBarSize={56} dataKey="value" name="Value" fill={C.actual} radius={[0, 6, 6, 0]} {...anim()}
+        <Bar maxBarSize={56} dataKey="value" name="Value" fill={grad(C.actual)} radius={[0, 6, 6, 0]} {...anim()}
           label={{ position: 'right', formatter: (v: unknown) => fmt(Number(v)), fontSize: 11, fill: 'var(--muted)' }} />
       </BarChart>
     </ResponsiveContainer>
@@ -131,7 +168,7 @@ export function Pareto({ b }: { b: NonNullable<Analysis['breakdown']> }) {
         <YAxis {...axis} width={44} domain={[0, 1]} tickFormatter={(v: number) => share(v)} />
         <Tooltip content={<Tip format={(v) => share(v)} />} cursor={{ fill: 'var(--panel-2)', radius: 6 } as object} />
         <ReferenceLine y={0.8} stroke={C.muted} strokeDasharray="3 3" label={{ value: '80%', position: 'insideTopRight', fontSize: 11, fill: 'var(--muted)' }} />
-        <Bar maxBarSize={56} dataKey="share" name="Share" fill={C.actual} radius={[6, 6, 0, 0]} {...anim()} />
+        <Bar maxBarSize={56} dataKey="share" name="Share" fill={grad(C.actual)} radius={[6, 6, 0, 0]} {...anim()} />
         <Line activeDot={ACTIVE_DOT} type="monotone" dataKey="cumulative" name="Cumulative" stroke={C.forecast} strokeWidth={2.5} dot={{ r: 3 }} {...anim()} />
       </ComposedChart>
     </ResponsiveContainer>
@@ -166,7 +203,7 @@ export function TargetChart({ t }: { t: NonNullable<Analysis['targets']> }) {
         <Tooltip content={<Tip />} cursor={{ fill: 'var(--panel-2)', radius: 6 } as object} />
         <Bar maxBarSize={56} dataKey="value" name="Actual / forecast" radius={[6, 6, 0, 0]} {...anim()}>
           {rows.map((r, i) => (
-            <Cell key={i} fill={r.target != null && (r.value ?? 0) < r.target ? C.below : r.future ? C.forecast : C.actual}
+            <Cell key={i} fill={grad(r.target != null && (r.value ?? 0) < r.target ? C.below : r.future ? C.forecast : C.actual)}
               fillOpacity={r.future ? 0.55 : 1} />
           ))}
         </Bar>
@@ -204,7 +241,7 @@ export function Histogram({ bins }: { bins: { x0: number; x1: number; count: num
         <YAxis {...axis} width={40} allowDecimals={false} />
         <Tooltip content={({ active, payload }) => active && payload?.length
           ? <div className="tooltip"><b>{(payload[0].payload as { label: string }).label}</b>{String(payload[0].value)} rows</div> : null} />
-        <Bar maxBarSize={56} dataKey="count" fill={C.actual} radius={[6, 6, 0, 0]} {...anim()} />
+        <Bar maxBarSize={56} dataKey="count" fill={grad(C.actual)} radius={[6, 6, 0, 0]} {...anim()} />
       </BarChart>
     </ResponsiveContainer>
   )

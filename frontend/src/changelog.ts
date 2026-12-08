@@ -1,5 +1,9 @@
 // What's new, newest first. Shown in Settings → About.
 export const CHANGELOG: { version: string; date: string; items: string[] }[] = [
+  { version: '2.16.0', date: '2026-12-08', items: [
+    'A more distinctive chart style, our own rather than the look of other port tools: gradient bars, softly glowing lines with a pulsing marker on the latest value, a dark tooltip with monospaced figures, dotted grids, monospaced axis labels, and an accent strip and corner glow on every chart card.',
+    'The main chart on Port operations shows the average as a dashed line. The Throughput tab uses the app’s own colours.',
+  ] },
   { version: '2.15.0', date: '2026-12-08', items: [
     'A modern look for every chart: smooth lines with a soft fade beneath, a highlighted point and a dashed guide as you hover, rounder and slimmer bars (the bar you point at stays bright while the others dim), a cleaner tooltip, pill-style legends, and a short draw-in animation (off when Reduce motion is on, and when printing). KPI sparklines get the same fade.',
   ] },

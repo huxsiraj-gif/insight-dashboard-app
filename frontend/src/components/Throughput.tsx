@@ -2,13 +2,13 @@ import { useMemo, useState } from 'react'
 import { Bar, CartesianGrid, ComposedChart, LabelList, Line, LineChart, ResponsiveContainer, Tooltip, XAxis, YAxis, BarChart } from 'recharts'
 import type { PortHandling } from '../api'
 import { C, SERIES, fmt } from '../format'
-import { ACTIVE_DOT, LINE_CURSOR, Legend, Tip, anim, axis, yAxis } from './Charts'
+import { ACTIVE_DOT, anim, axis, grad, Legend, LINE_CURSOR, Tip, yAxis } from './Charts'
 import { Icon } from './Icon'
 
 type M = NonNullable<PortHandling['monthly']>[number]
 const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec']
-const UNLOAD = '#2563eb', LOAD = '#93c5fd', LOADED_GREEN = '#16a34a', TOTAL = '#64748b'
-const YEAR_COLORS = ['#ec4899', '#22d3ee', '#818cf8', '#f59e0b', '#10b981', '#ef4444', '#a855f7', '#0ea5e9']
+const UNLOAD = 'var(--s1)', LOAD = 'var(--s2)', LOADED_GREEN = 'var(--s3)', TOTAL = 'var(--c-target)'
+const YEAR_COLORS = ['var(--s1)', 'var(--s2)', 'var(--s3)', 'var(--s4)', 'var(--s5)', 'var(--s6)', 'var(--c-scenario)', 'var(--c-target)']
 const k = (v: unknown) => fmt(Number(v))
 
 function Chips({ years, on, toggle }: { years: number[]; on: (y: number) => boolean; toggle: (y: number) => void }) {
@@ -102,9 +102,9 @@ export function Throughput({ h }: { h: PortHandling }) {
               <XAxis dataKey="year" {...axis} />
               <YAxis {...yAxis} />
               <Tooltip content={<Tip format={(v) => `${fmt(v, false)} TEU`} />} cursor={{ fill: 'var(--panel-2)', radius: 6 } as object} />
-              <Bar maxBarSize={56} dataKey="total" name="Throughput" fill={TOTAL} radius={[6, 6, 0, 0]} {...anim()}><LabelList dataKey="total" position="top" fontSize={11} fill="var(--text)" formatter={k} /></Bar>
-              <Bar maxBarSize={56} dataKey="unload" name="Unloaded" fill={UNLOAD} radius={[6, 6, 0, 0]} {...anim()}>{yearly.length <= 6 && <LabelList dataKey="unload" position="top" fontSize={10} fill="var(--muted)" formatter={k} />}</Bar>
-              <Bar maxBarSize={56} dataKey="load" name="Loaded" fill={LOADED_GREEN} radius={[6, 6, 0, 0]} {...anim()}>{yearly.length <= 6 && <LabelList dataKey="load" position="top" fontSize={10} fill="var(--muted)" formatter={k} />}</Bar>
+              <Bar maxBarSize={56} dataKey="total" name="Throughput" fill={grad(TOTAL)} radius={[6, 6, 0, 0]} {...anim()}><LabelList dataKey="total" position="top" fontSize={11} fill="var(--text)" formatter={k} /></Bar>
+              <Bar maxBarSize={56} dataKey="unload" name="Unloaded" fill={grad(UNLOAD)} radius={[6, 6, 0, 0]} {...anim()}>{yearly.length <= 6 && <LabelList dataKey="unload" position="top" fontSize={10} fill="var(--muted)" formatter={k} />}</Bar>
+              <Bar maxBarSize={56} dataKey="load" name="Loaded" fill={grad(LOADED_GREEN)} radius={[6, 6, 0, 0]} {...anim()}>{yearly.length <= 6 && <LabelList dataKey="load" position="top" fontSize={10} fill="var(--muted)" formatter={k} />}</Bar>
             </BarChart>
           </ResponsiveContainer>
         </Card>
@@ -119,8 +119,8 @@ export function Throughput({ h }: { h: PortHandling }) {
               <YAxis yAxisId="t" {...yAxis} />
               <YAxis yAxisId="c" orientation="right" {...axis} width={36} allowDecimals={false} />
               <Tooltip content={<Tip format={(v) => fmt(v, false)} />} cursor={{ fill: 'var(--panel-2)', radius: 6 } as object} />
-              <Bar maxBarSize={56} yAxisId="t" dataKey="unload" name="Unloaded TEU" stackId="m" fill={UNLOAD} {...anim()} />
-              <Bar maxBarSize={56} yAxisId="t" dataKey="load" name="Loaded TEU" stackId="m" fill={LOAD} radius={[6, 6, 0, 0]} {...anim()}>
+              <Bar maxBarSize={56} yAxisId="t" dataKey="unload" name="Unloaded TEU" stackId="m" fill={grad(UNLOAD)} {...anim()} />
+              <Bar maxBarSize={56} yAxisId="t" dataKey="load" name="Loaded TEU" stackId="m" fill={grad(LOAD)} radius={[6, 6, 0, 0]} {...anim()}>
                 <LabelList dataKey="total" position="top" fontSize={11} fill="var(--text)" formatter={(v: unknown) => (v == null ? '' : k(v))} /></Bar>
               <Line activeDot={ACTIVE_DOT} yAxisId="c" dataKey="calls" name="Vessel calls" stroke={TOTAL} strokeWidth={2.5} type="monotone" dot={{ r: 4, fill: TOTAL }} {...anim()} />
             </ComposedChart>
@@ -156,7 +156,7 @@ export function Throughput({ h }: { h: PortHandling }) {
               <XAxis dataKey="name" {...axis} />
               <YAxis {...yAxis} />
               <Tooltip content={<Tip format={(v) => `${fmt(v, false)} TEU`} />} cursor={{ fill: 'var(--panel-2)', radius: 6 } as object} />
-              {qYears.map((y, i) => <Bar maxBarSize={56} key={y} dataKey={String(y)} name={String(y)} fill={SERIES[i % SERIES.length]} radius={[6, 6, 0, 0]} {...anim()} />)}
+              {qYears.map((y, i) => <Bar maxBarSize={56} key={y} dataKey={String(y)} name={String(y)} fill={grad(SERIES[i % SERIES.length])} radius={[6, 6, 0, 0]} {...anim()} />)}
             </BarChart>
           </ResponsiveContainer>
           <p className="small muted">The latest quarter may be incomplete: the data runs to {MONTHS[upTo - 1]} {last.year}.</p>

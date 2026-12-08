@@ -1,8 +1,8 @@
 import { useEffect, useState } from 'react'
-import { Area, Bar, BarChart, ComposedChart, CartesianGrid, LabelList, Line, LineChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts'
+import { Area, Bar, BarChart, ComposedChart, ReferenceLine, CartesianGrid, LabelList, Line, LineChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts'
 import { api, type Config, type PortKpi, type PortCalls, type PortResult, type PortSizes, type PortStructure } from '../api'
 import { C, SERIES, fmt, pct, share } from '../format'
-import { ACTIVE_DOT, Fade, LINE_CURSOR, Legend, Sparkline, Tip, anim, axis, yAxis } from './Charts'
+import { ACTIVE_DOT, anim, axis, endDot, Fade, grad, lastIdx, Legend, LINE_CURSOR, Sparkline, Tip, yAxis } from './Charts'
 import { DataChecks, Turnaround, UnloadLoad } from './PortHandling'
 import { Throughput } from './Throughput'
 
@@ -88,6 +88,8 @@ export function PortView({ id, cfg, ps, openSettings }: { id: string; cfg: Confi
   const m = metric && r.series[metric] ? metric : (kpis.find((k) => ['teu', 'tonnes', 'calls'].includes(k.key))?.key ?? kpis[0]?.key)
   const mk = kpis.find((k) => k.key === m)
   const data = r.labels.map((l, i) => ({ label: l, value: m ? r.series[m]?.[i] ?? null : null }))
+  const vals = data.map((d) => d.value).filter((v): v is number => v != null)
+  const avg = vals.length > 2 ? vals.reduce((a, b) => a + b, 0) / vals.length : null
   const b = r.breakdowns.find((x) => x.by === dim) ?? r.breakdowns.find((x) => x.by === 'agent') ?? r.breakdowns.find((x) => x.rows.length > 1) ?? r.breakdowns[0]
   const cols = b ? COLS.filter(([c]) => b.rows.some((row) => row[c] != null)) : []
   const barKey = b?.sort ?? 'calls'
@@ -141,7 +143,9 @@ export function PortView({ id, cfg, ps, openSettings }: { id: string; cfg: Confi
                 <XAxis dataKey="label" {...axis} minTickGap={16} />
                 <YAxis {...yAxis} />
                 <Tooltip content={<Tip format={(v) => fmtUnit(v, mk.unit)} />} cursor={{ fill: 'var(--panel-2)', radius: 6 } as object} />
-                <Bar maxBarSize={56} dataKey="value" name={mk.label} fill={C.actual} radius={[6, 6, 0, 0]} {...anim()} />
+                <Bar maxBarSize={56} dataKey="value" name={mk.label} fill={grad(C.actual)} radius={[6, 6, 0, 0]} {...anim()} />
+                {avg != null && <ReferenceLine y={avg} stroke="var(--c-target)" strokeDasharray="5 5" ifOverflow="extendDomain"
+                  label={{ value: `avg ${fmtUnit(avg, mk.unit)}`, position: 'insideTopRight', fontSize: 11, fill: 'var(--muted)' }} />}
               </BarChart>
             ) : (
               <ComposedChart data={data} margin={{ top: 8, right: 8, bottom: 0, left: 0 }}>
@@ -150,7 +154,9 @@ export function PortView({ id, cfg, ps, openSettings }: { id: string; cfg: Confi
                 <XAxis dataKey="label" {...axis} minTickGap={16} />
                 <YAxis {...yAxis} tickFormatter={(v: number) => (mk.unit === '%' ? share(v) : fmt(v))} />
                 <Tooltip content={<Tip format={(v) => fmtUnit(v, mk.unit)} />} cursor={LINE_CURSOR} />
-                <Area dataKey="value" name={mk.label} type="monotone" stroke={C.actual} strokeWidth={2.5} fill="url(#kpiFade)" dot={false} activeDot={ACTIVE_DOT} connectNulls {...anim()} />
+                {avg != null && <ReferenceLine y={avg} stroke="var(--c-target)" strokeDasharray="5 5"
+                  label={{ value: `avg ${fmtUnit(avg, mk.unit)}`, position: 'insideTopRight', fontSize: 11, fill: 'var(--muted)' }} />}
+                <Area dataKey="value" name={mk.label} type="monotone" stroke={C.actual} strokeWidth={2.5} fill="url(#kpiFade)" dot={endDot(lastIdx(data, (p) => p.value), C.actual)} activeDot={ACTIVE_DOT} connectNulls {...anim()} />
               </ComposedChart>
             )}
           </ResponsiveContainer>
@@ -344,7 +350,7 @@ function Sizes({ z, labels, period }: { z: PortSizes; labels: string[]; period: 
             <XAxis dataKey="label" {...axis} minTickGap={16} />
             <YAxis {...yAxis} />
             <Tooltip content={<Tip format={(v) => `${fmt(v, false)} boxes`} />} cursor={{ fill: 'var(--panel-2)', radius: 6 } as object} />
-            {sizes.map((s, i) => <Bar maxBarSize={56} key={s} dataKey={s} name={s} stackId="size" fill={SERIES[i % SERIES.length]} {...anim()} />)}
+            {sizes.map((s, i) => <Bar maxBarSize={56} key={s} dataKey={s} name={s} stackId="size" fill={grad(SERIES[i % SERIES.length])} {...anim()} />)}
           </BarChart>
         </ResponsiveContainer>
         <p className="small muted">Boxes of each size by {period}{agent ? ` for ${agent}` : ''}, unloaded and loaded together{z.container_only ? ', on container vessels (10 TEU or more)' : ''}.
@@ -378,7 +384,7 @@ function SizesByAgent({ z, sizes }: { z: PortSizes; sizes: string[] }) {
           <YAxis type="category" dataKey="agent" {...axis} width={170} />
           <Tooltip content={<Tip format={(v) => `${fmt(v, false)} boxes`} />} cursor={{ fill: 'var(--panel-2)', radius: 6 } as object} />
           {sizes.map((s, i) => (
-            <Bar maxBarSize={56} key={s} dataKey={s} name={s} stackId="agent" fill={SERIES[i % SERIES.length]} {...anim()}>
+            <Bar maxBarSize={56} key={s} dataKey={s} name={s} stackId="agent" fill={grad(SERIES[i % SERIES.length])} {...anim()}>
               {i === sizes.length - 1 && <LabelList dataKey="boxes" position="right" fontSize={11} fill="var(--muted)"
                 formatter={(v: unknown) => fmt(Number(v))} />}
             </Bar>))}
@@ -405,7 +411,7 @@ function CallBars({ data, classes, unit, height = 220 }: { data: Record<string, 
         <XAxis dataKey="name" {...axis} minTickGap={8} />
         <YAxis {...yAxis} />
         <Tooltip content={<Tip format={(v) => `${fmt(v, false)} ${unit}`} />} cursor={{ fill: 'var(--panel-2)', radius: 6 } as object} />
-        {classes.map((c, i) => <Bar maxBarSize={56} key={c} dataKey={c} name={c} fill={SERIES[i % SERIES.length]} {...anim()} />)}
+        {classes.map((c, i) => <Bar maxBarSize={56} key={c} dataKey={c} name={c} fill={grad(SERIES[i % SERIES.length])} {...anim()} />)}
       </BarChart>
     </ResponsiveContainer>
   )

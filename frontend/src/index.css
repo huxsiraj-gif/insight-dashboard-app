@@ -665,3 +665,36 @@ kbd { font: 600 11px Inter, system-ui, sans-serif; padding: 2px 6px; border-radi
 .recharts-bar-rectangles .recharts-bar-rectangle:hover path { opacity: 1; }
 @media print { .tooltip { backdrop-filter: none; } }
 .recharts-rectangle.recharts-tooltip-cursor { stroke: none; }
+
+/* ---- advanced chart look (2.16.0): HUD tooltips, glowing lines, gradient bars, framed chart cards ---- */
+.tooltip { background: linear-gradient(160deg, #0f172a, #1e293b); color: #e2e8f0; border: 1px solid rgb(148 163 184 / .25);
+  border-top: 2px solid var(--accent); border-radius: 10px; padding: 10px 14px; min-width: 170px; backdrop-filter: none;
+  box-shadow: 0 18px 40px rgb(2 6 23 / .35), 0 0 0 1px rgb(255 255 255 / .03) inset; }
+.tooltip b { color: #94a3b8; font: 600 10.5px/1.2 Inter, system-ui, sans-serif; letter-spacing: .08em; }
+.tooltip div { gap: 18px; }
+.tooltip div span:first-child { color: #cbd5e1; }
+.tooltip div span:last-child { color: #fff; font: 700 13px/1.4 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace; }
+.tooltip .swatch { box-shadow: 0 0 0 2px rgb(255 255 255 / .12), 0 0 8px currentColor; }
+
+.recharts-line-curve, .recharts-area-curve { filter: url(#glow); }
+.recharts-cartesian-axis-tick-value { font-family: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 10.5px !important; letter-spacing: -.01em; }
+.recharts-cartesian-grid-horizontal line { stroke-dasharray: 1 5; stroke-linecap: round; stroke-width: 1.4; stroke-opacity: 1; }
+.recharts-reference-line line { stroke-opacity: .7; }
+
+.end-dot .pulse { opacity: .35; transform-box: fill-box; transform-origin: center; animation: endpulse 2s ease-out infinite; }
+@keyframes endpulse { 0% { transform: scale(.4); opacity: .5; } 80%, 100% { transform: scale(1.6); opacity: 0; } }
+[data-motion='off'] .end-dot .pulse { animation: none; opacity: .18; }
+@media (prefers-reduced-motion: reduce) { .end-dot .pulse { animation: none; opacity: .18; } }
+
+.recharts-bar-rectangles:hover .recharts-bar-rectangle path { opacity: .4; }
+.recharts-bar-rectangles .recharts-bar-rectangle:hover path { opacity: 1; filter: drop-shadow(0 6px 12px rgb(15 23 42 / .22)); }
+
+/* chart cards: an accent line along the top and a faint glow in the corner */
+.card:has(.recharts-responsive-container) { position: relative; overflow: hidden;
+  background: radial-gradient(120% 80% at 100% 0%, color-mix(in srgb, var(--accent) 7%, transparent), transparent 55%), var(--panel); }
+.card:has(.recharts-responsive-container)::before { content: ''; position: absolute; inset: 0 0 auto 0; height: 3px;
+  background: linear-gradient(90deg, var(--accent), color-mix(in srgb, var(--accent) 30%, var(--s3)) 60%, transparent); opacity: .85; }
+.card:has(.recharts-responsive-container) > header h2 { letter-spacing: -.01em; }
+.legend span { background: transparent; border: 1px solid var(--line); padding: 3px 10px 3px 8px; }
+@media print { .tooltip { box-shadow: none; } .recharts-line-curve, .recharts-area-curve { filter: none; }
+  .card:has(.recharts-responsive-container)::before { display: none; } }
