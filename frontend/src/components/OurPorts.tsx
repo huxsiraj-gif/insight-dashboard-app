@@ -1,24 +1,14 @@
-import { Fragment, useEffect, useMemo, useState } from 'react'
+import { Fragment, useCallback, useEffect, useMemo, useState } from 'react'
 import { api, type Config, type PortBreakdown, type PortResult } from '../api'
 import { fmt, share } from '../format'
-import { ATOLLS, FACILITIES, GALLERY, HISTORY, KINDS, SERVICES, findFacility, type Facility } from '../mplPorts'
+import { FACILITIES, GALLERY, HISTORY, KINDS, SERVICES, findFacility, type Facility } from '../mplPorts'
 import type { PortSettings } from './PortView'
+import { PortMap } from './PortMap'
 
 interface Props {
   id: string | null; cfg: Config | null; ps: PortSettings | null
   setCfg: (c: Config) => void; openPortOps: () => void; openSettings: () => void
 }
-
-// map projection for the schematic chart of the atolls
-const W = 240, H = 520
-const x = (lon: number) => ((lon - 72.55) / 1.25) * W
-const y = (lat: number) => ((7.3 - lat) / 8.2) * H
-// zoomed-in panel for the Greater Malé facilities
-const IX = 300, IY = 150, IW = 200, IH = 150
-// the Malé facilities sit within a few km of each other, so they are spread out by hand in the panel
-const INSET: Record<string, [number, number]> = { tlf: [0.14, 0.55], thilafushi: [0.14, 0.55], mswh: [0.5, 0.78], mch: [0.56, 0.52], mnh: [0.72, 0.3], hmt: [0.88, 0.62] }
-const ix = (f: Facility) => IX + (INSET[f.id]?.[0] ?? 0.5) * IW
-const iy = (f: Facility) => IY + (INSET[f.id]?.[1] ?? 0.5) * IH
 
 type Volume = { name: string; calls?: number; teu?: number; tonnes?: number; share?: number | null; revenue?: number }
 
@@ -49,7 +39,7 @@ export function OurPorts({ id, cfg, ps, setCfg, openPortOps, openSettings }: Pro
   const maxVol = Math.max(1, ...[...vol.values()].map((v) => Number(v[measure as keyof Volume] ?? 0)))
   const mine = vol.get(sel.id)
 
-  const pick = (f: Facility) => { setSel(f); setAerial(false) }
+  const pick = useCallback((f: Facility) => { setSel(f); setAerial(false) }, [])
   const filterTo = () => {
     if (!cfg || !byPort?.column || !mine) return
     setCfg({ ...cfg, filters: { ...cfg.filters, [byPort.column]: [mine.name] } }); openPortOps()
@@ -68,8 +58,7 @@ export function OurPorts({ id, cfg, ps, setCfg, openPortOps, openSettings }: Pro
   }, [lightbox])
 
   const totals = r?.kpis.filter((k) => ['calls', 'teu', 'tonnes'].includes(k.key)) ?? []
-  const male = FACILITIES.filter((f) => f.region === 'Greater Malé')
-  const dot = (f: Facility) => 6 + 10 * Math.sqrt(Number(vol.get(f.id)?.[measure as keyof Volume] ?? 0) / maxVol)
+  const dot = useCallback((f: Facility) => 7 + 11 * Math.sqrt(Number(vol.get(f.id)?.[measure as keyof Volume] ?? 0) / maxVol), [vol, measure, maxVol])
 
   return (
     <>
@@ -105,29 +94,9 @@ export function OurPorts({ id, cfg, ps, setCfg, openPortOps, openSettings }: Pro
 
       <div className="ports-grid">
         <div className="card map-card">
-          <header><h2>Where we operate</h2><span className="small muted">click a port</span></header>
-          <svg viewBox={`0 0 ${IX + IW + 10} ${H}`} className="atoll-map" role="img" aria-label="Map of MPL ports in the Maldives">
-            {ATOLLS.map(([la, lo, rl, ro], i) => (
-              <ellipse key={i} cx={x(lo)} cy={y(la)} rx={(ro / 1.25) * W} ry={(rl / 8.2) * H} className="atoll" />))}
-            <line x1={0} x2={W} y1={y(0)} y2={y(0)} className="equator" /><text x={4} y={y(0) - 4} className="map-label">Equator</text>
-            {/* Greater Malé panel */}
-            <path d={`M${x(73.5)},${y(4.18)} L${IX},${IY + IH / 2}`} className="leader" />
-            <rect x={IX} y={IY} width={IW} height={IH} rx={10} className="inset" />
-            <text x={IX + 8} y={IY + 16} className="map-label">Greater Malé</text>
-            {male.map((f) => (
-              <g key={f.id} className={`pin ${f.id === sel.id ? 'on' : ''} ${f.kind === 'Port under development' ? 'dev' : ''}`} onClick={() => pick(f)} tabIndex={0}
-                onKeyDown={(e) => e.key === 'Enter' && pick(f)}>
-                <circle cx={ix(f)} cy={iy(f)} r={dot(f)} /><text x={ix(f)} y={iy(f) - dot(f) - 4}>{f.short}</text>
-              </g>))}
-            {FACILITIES.filter((f) => f.region !== 'Greater Malé').map((f) => (
-              <g key={f.id} className={`pin ${f.id === sel.id ? 'on' : ''} ${f.kind === 'Port under development' ? 'dev' : ''}`} onClick={() => pick(f)} tabIndex={0}
-                onKeyDown={(e) => e.key === 'Enter' && pick(f)}>
-                <circle cx={x(f.lon)} cy={y(f.lat)} r={dot(f)} />
-                <text x={x(f.lon) + dot(f) + 6} y={y(f.lat) + 4} className="side">{f.short} · {f.kind}</text>
-              </g>))}
-            <circle cx={x(73.5)} cy={y(4.18)} r={5} className="male-dot" />
-          </svg>
-          <p className="small muted" style={{ margin: 0 }}>Schematic, not to scale.{vol.size > 0 && ` Circle size shows ${measure === 'teu' ? 'TEU' : measure} in your data.`}</p>
+          <header><h2>Where we operate</h2><span className="small muted">click a port to fly to it</span></header>
+          <PortMap sel={sel} pick={pick} size={dot} />
+          <p className="small muted" style={{ margin: 0 }}>Positions are approximate. Scroll or pinch to zoom once you click the map.{vol.size > 0 && ` Circle size shows ${measure === 'teu' ? 'TEU' : measure} in your data.`}</p>
         </div>
 
         <div className="card port-detail">

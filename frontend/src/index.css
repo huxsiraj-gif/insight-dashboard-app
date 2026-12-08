@@ -626,3 +626,20 @@ kbd { font: 600 11px Inter, system-ui, sans-serif; padding: 2px 6px; border-radi
 .search-foot { display: flex; gap: 16px; padding: 10px 18px; border-top: 1px solid var(--line); }
 .search-foot kbd { margin-right: 3px; }
 @media (max-width: 900px) { .search-btn { min-width: 0; } .search-btn span, .search-btn kbd { display: none; } }
+
+/* ---- real port map (Leaflet) ---- */
+.pmap { position: relative; border-radius: 14px; overflow: hidden; border: 1px solid var(--border); }
+.pmap-box { height: 520px; width: 100%; background: color-mix(in srgb, var(--accent) 10%, var(--panel)); }
+.pmap .leaflet-container { font: inherit; }
+.pmap-ctl { position: absolute; top: 10px; right: 10px; z-index: 500; display: flex; flex-direction: column; gap: 6px; align-items: flex-end; }
+.pmap-ctl .segmented button { padding: 5px 10px; font-size: 13px; }
+.pmap-ctl .segmented { background: color-mix(in srgb, var(--panel) 88%, transparent); backdrop-filter: blur(6px); box-shadow: var(--shadow); }
+.pmap-off { position: absolute; left: 10px; bottom: 28px; z-index: 500; background: var(--panel); padding: 6px 10px; border-radius: 8px; box-shadow: var(--shadow); }
+.pmap-pin { cursor: pointer; transition: stroke-width .2s; }
+.pmap-pin.on { filter: drop-shadow(0 0 6px rgba(37, 99, 235, .7)); }
+.pmap-tip { font: 12px/1.35 inherit; border-radius: 8px; padding: 6px 9px; }
+.pmap-tip span { color: #64748b; }
+[data-theme='dark'] .pmap .leaflet-control-attribution { background: rgba(15, 23, 42, .75); color: #cbd5e1; }
+[data-theme='dark'] .pmap .leaflet-control-attribution a { color: #93c5fd; }
+[data-theme='dark'] .pmap .leaflet-bar a { background: #1e293b; color: #e2e8f0; border-color: #334155; }
+@media (max-width: 700px) { .pmap-box { height: 380px; } }

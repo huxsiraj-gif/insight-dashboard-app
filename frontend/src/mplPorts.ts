@@ -70,7 +70,7 @@ export const FACILITIES: Facility[] = [
     match: /\b(kpl|kulhudhu+h?fushi|kulhudhuffushi|krp)\b/i,
   },
   {
-    id: 'hpl', name: 'Hithadhoo Port', short: 'HPL', region: 'South', kind: 'Regional port', lat: -0.631, lon: 73.111,
+    id: 'hpl', name: 'Hithadhoo Port', short: 'HPL', region: 'South', kind: 'Regional port', lat: -0.61, lon: 73.089,
     since: '2009', photo: '/ports/hpl.webp', aerial: '/ports/hpl-aerial.webp',
     role: 'Regional port · southern hub, Addu City',
     text: 'Began operations in July 2009 in Addu, the southern-most atoll. Handles containerised and general cargo; free warehousing helps businesses avoid double handling at MCH.',

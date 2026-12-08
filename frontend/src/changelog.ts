@@ -1,5 +1,8 @@
 // What's new, newest first. Shown in Settings → About.
 export const CHANGELOG: { version: string; date: string; items: string[] }[] = [
+  { version: '2.14.0', date: '2026-12-08', items: [
+    'Our ports → Where we operate is now a real, zoomable map (OpenStreetMap) instead of a sketch. Switch between Map and Satellite, jump to All ports or Greater Malé, and click a port to fly to it. The map follows light and dark mode.',
+  ] },
   { version: '2.13.0', date: '2026-12-08', items: [
     'The sidebar can be collapsed to icons only: use the button beside the page title or press Ctrl+B (⌘B on Mac). The app remembers your choice.',
     'New search: click Search in the top bar, or press Ctrl+K (⌘K) or /, then type to jump to any page, Port operations tab or Settings section, or to run an action such as the Excel report or switching mode. Use the arrow keys and Enter.',
