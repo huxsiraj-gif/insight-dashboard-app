@@ -75,6 +75,11 @@ export function PortView({ id, cfg, ps, openSettings }: { id: string; cfg: Confi
   const [dim, setDim] = useState<string | null>(null)
   const [tab, setTabState] = useState(() => localStorage.getItem('insight:port-tab') ?? 'overview')
   const setTab = (t: string) => { setTabState(t); localStorage.setItem('insight:port-tab', t) }
+  useEffect(() => {   // the search window can open a tab while this page is showing
+    const on = (e: Event) => setTabState((e as CustomEvent).detail as string)
+    window.addEventListener('insight:port-tab', on)
+    return () => window.removeEventListener('insight:port-tab', on)
+  }, [])
 
   if (err) return <div className="error">{err}</div>
   if (!r) return <Skeleton />

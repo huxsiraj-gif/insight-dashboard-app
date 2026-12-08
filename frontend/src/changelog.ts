@@ -1,5 +1,9 @@
 // What's new, newest first. Shown in Settings → About.
 export const CHANGELOG: { version: string; date: string; items: string[] }[] = [
+  { version: '2.13.0', date: '2026-12-08', items: [
+    'The sidebar can be collapsed to icons only: use the button beside the page title or press Ctrl+B (⌘B on Mac). The app remembers your choice.',
+    'New search: click Search in the top bar, or press Ctrl+K (⌘K) or /, then type to jump to any page, Port operations tab or Settings section, or to run an action such as the Excel report or switching mode. Use the arrow keys and Enter.',
+  ] },
   { version: '2.12.0', date: '2026-12-08', items: [
     'A modern look on every page: cleaner slate colours, bold sans-serif headings, rounder cards with soft shadows, a grey sidebar with a Navigation heading, a breadcrumb and a large page title with its icon, pill-style tabs, dashed chart grids and highlighted table rows. Dark mode uses deep navy.',
   ] },

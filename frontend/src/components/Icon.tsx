@@ -20,6 +20,9 @@ const P: Record<string, string> = {
   user: 'M20 21a8 8 0 0 0-16 0 M12 13a5 5 0 1 0 0-10 5 5 0 0 0 0 10z',
   menu: 'M4 6h16 M4 12h16 M4 18h16',
   home: 'M3 11l9-8 9 8 M5 10v10h5v-6h4v6h5V10',
+  sidebar: 'M3 4h18v16H3z M9 4v16',
+  search: 'M11 18a7 7 0 1 0 0-14 7 7 0 0 0 0 14z M21 21l-5-5',
+  enter: 'M20 5v7a3 3 0 0 1-3 3H5 M9 11l-4 4 4 4',
   arrow: 'M5 12h14 M13 6l6 6-6 6',
 }
 

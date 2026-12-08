@@ -14,6 +14,7 @@ import { TABS, TABS_FOR_KEYS, type Tab } from './pages'
 import { ACCENTS, ago, resolvedMode, toast, usePrefs, type Prefs } from './prefs'
 import { LoginArt } from './components/LoginArt'
 import { Home, Welcome, type WelcomeChip } from './components/Home'
+import { Search, type SearchItem } from './components/Search'
 import { fmt } from './format'
 
 const ICONS: Record<Tab, string> = {
@@ -160,6 +161,9 @@ function Dashboard({ canLogout, onLogout, me, onSignedOut }: { canLogout: boolea
   const [busy, setBusy] = useState(false)
   const [tick, setTick] = useState(0)
   const [navOpen, setNavOpen] = useState(false)
+  const [collapsed, setCollapsed] = useState(() => localStorage.getItem('insight:nav') === 'collapsed')
+  useEffect(() => { localStorage.setItem('insight:nav', collapsed ? 'collapsed' : 'open') }, [collapsed])
+  const [searching, setSearching] = useState(false)
   const [home, setHome] = useState(() => sessionStorage.getItem('insight:home') !== 'seen')
   useEffect(() => { if (!home) sessionStorage.setItem('insight:home', 'seen') }, [home])
   const [welcome, setWelcome] = useState(false)
@@ -224,6 +228,9 @@ function Dashboard({ canLogout, onLogout, me, onSignedOut }: { canLogout: boolea
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       const el = e.target as HTMLElement
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') { e.preventDefault(); setSearching((v) => !v); return }
+      if (e.key === '/' && !el.closest('input, textarea, select, [contenteditable="true"]')) { e.preventDefault(); setSearching(true); return }
+      if ((e.ctrlKey || e.metaKey) && e.key === 'b') { e.preventDefault(); setCollapsed((v) => !v); return }
       if (e.ctrlKey || e.metaKey || e.altKey || el.closest('input, textarea, select, [contenteditable="true"]')) return
       const n = Number(e.key)
       if (n >= 1 && n <= TABS_FOR_KEYS.length) go(TABS_FOR_KEYS[n - 1])
@@ -262,12 +269,38 @@ function Dashboard({ canLogout, onLogout, me, onSignedOut }: { canLogout: boolea
   const dataPage = tab !== 'Settings' && tab !== 'Help' && tab !== 'Our ports'
   const loading = datasets === null
 
+  const PORT_TABS: [string, string, string, string][] = [
+    ['overview', 'Overview', 'ship', 'KPI tiles, chart by period, all insights'],
+    ['unload', 'Throughput', 'bars', 'year to date, yearly, monthly TEU volume, TEU per call, quarterly, unloading and loading, freight tonnes'],
+    ['turn', 'Turnaround', 'trend', 'time in port, port time, handling rate TEU an hour, call size, stay, longest stays, agents'],
+    ['sizes', 'Container sizes', 'table', '20ft 40ft 45ft boxes by agent and month'],
+    ['calls', 'Call patterns', 'anchor', 'seasonal, weekday, hour, how often vessels return, vessels in port, most frequent vessels'],
+    ['breakdowns', 'By agent, port & more', 'stats', 'vessel agent, port type, cargo class, import export'],
+    ['checks', 'Data checks', 'help', 'no departure, departs before arrival, stays over 30 days'],
+  ]
+  const searchItems: SearchItem[] = [
+    { id: 'home', label: 'Home', group: 'Pages', icon: 'home', hint: 'all sections', run: () => setHome(true) },
+    ...TABS.map((t) => ({ id: `p-${t}`, label: t, group: 'Pages', icon: ICONS[t], run: () => go(t) })),
+    ...PORT_TABS.map(([k, l, ic, keys]) => ({ id: `pt-${k}`, label: l, group: 'Port operations', icon: ic, hint: `Port operations → ${l}`, keys,
+      run: () => { localStorage.setItem('insight:port-tab', k); window.dispatchEvent(new CustomEvent('insight:port-tab', { detail: k })); go('Port operations') } })),
+    ...['Port data', 'Column roles', 'Analysis', 'Appearance', 'Preferences', 'My account', 'Users', 'About'].map((sec) => ({
+      id: `s-${sec}`, label: sec, group: 'Settings', icon: 'gear', hint: `Settings → ${sec}`,
+      keys: sec === 'Port data' ? 'upload import table excel csv' : sec === 'Users' ? 'add people password reset' : sec === 'About' ? 'version what is new changelog' : sec === 'Appearance' ? 'theme colour dark light density' : '',
+      run: () => { sessionStorage.setItem('insight:settings', sec); window.dispatchEvent(new CustomEvent('insight:settings', { detail: sec })); go('Settings') } })),
+    { id: 'a-mode', label: resolvedMode(prefs) === 'dark' ? 'Switch to light mode' : 'Switch to dark mode', group: 'Actions', icon: resolvedMode(prefs) === 'dark' ? 'sun' : 'moon', keys: 'theme dark light',
+      run: () => setPrefs({ mode: resolvedMode(prefs) === 'dark' ? 'light' : 'dark' }) },
+    { id: 'a-nav', label: collapsed ? 'Expand the sidebar' : 'Collapse the sidebar', group: 'Actions', icon: 'sidebar', hint: 'Ctrl+B', keys: 'menu navigation', run: () => setCollapsed((v) => !v) },
+    ...(id && cfg ? [{ id: 'a-xlsx', label: 'Download Excel report', group: 'Actions', icon: 'download', keys: 'export',
+      run: () => { toast('Preparing Excel report…', 'info'); api.download(id, 'xlsx', cfg).catch((e: Error) => setErr(e.message)) } }] : []),
+    ...(canLogout ? [{ id: 'a-out', label: 'Sign out', group: 'Actions', icon: 'logout', keys: 'log out', run: () => signOut() }] : []),
+  ]
   const signOut = () => { if (confirm('Sign out of MPL Port Insights?')) { toast('Signed out', 'info'); sessionStorage.removeItem('insight:home'); onLogout() } }
-  if (home) return (<><Toaster /><Home name={me && canLogout && !me.shared ? me.name : null} go={go} onLogout={canLogout ? signOut : null}
+  if (home) return (<><Toaster />{searching && <Search items={searchItems} onClose={() => setSearching(false)} />}<Home name={me && canLogout && !me.shared ? me.name : null} go={go} onLogout={canLogout ? signOut : null}
     role={me && canLogout ? (me.shared ? 'Shared password' : me.role_label) : null} /></>)
 
   return (
-    <div className="shell">
+    <div className={`shell ${collapsed ? 'collapsed' : ''}`}>
+      {searching && <Search items={searchItems} onClose={() => setSearching(false)} />}
       <Toaster />
       {welcome && <Welcome chips={chips} onClose={(forever) => { setWelcome(false); if (forever) localStorage.setItem('insight:welcome', 'off') }} />}
       {pending && <ImportDialog preview={pending} datasets={datasets ?? []} onClose={() => setPending(null)} onDone={imported} />}
@@ -305,12 +338,12 @@ function Dashboard({ canLogout, onLogout, me, onSignedOut }: { canLogout: boolea
           </div>
         </div>
         <div className="nav-items">
-          <button onClick={() => { setHome(true); setNavOpen(false) }}><Icon name="home" />Home</button>
+          <button title="Home" onClick={() => { setHome(true); setNavOpen(false) }}><Icon name="home" /><span>Home</span></button>
           {TABS.filter((t) => t !== 'Settings' && t !== 'Help').map((t) => (
-            <button key={t} className={t === tab ? 'on' : ''} onClick={() => go(t)}><Icon name={ICONS[t]} />{t}</button>))}
+            <button key={t} className={t === tab ? 'on' : ''} title={t} onClick={() => go(t)}><Icon name={ICONS[t]} /><span>{t}</span></button>))}
           <span className="nav-spacer" />
-          <button className={tab === 'Help' ? 'on' : ''} onClick={() => go('Help')}><Icon name="help" />Help</button>
-          <button className={tab === 'Settings' ? 'on' : ''} onClick={() => go('Settings')}><Icon name="gear" />Settings</button>
+          <button className={tab === 'Help' ? 'on' : ''} title="Help" onClick={() => go('Help')}><Icon name="help" /><span>Help</span></button>
+          <button className={tab === 'Settings' ? 'on' : ''} title="Settings" onClick={() => go('Settings')}><Icon name="gear" /><span>Settings</span></button>
           <span className="nav-version small">v{__APP_VERSION__}</span>
         </div>
       </nav>
@@ -318,12 +351,15 @@ function Dashboard({ canLogout, onLogout, me, onSignedOut }: { canLogout: boolea
       <main className="main">
         <StatusBanners />
         <header className="appbar">
+          <button className="ghost nav-toggle" title={collapsed ? 'Expand the sidebar (Ctrl+B)' : 'Collapse the sidebar (Ctrl+B)'} aria-label="Toggle the sidebar"
+            aria-pressed={collapsed} onClick={() => setCollapsed((v) => !v)}><Icon name="sidebar" size={20} /></button>
           <div className="title">
             <span className="crumb">MPL Port Insights <span>/</span> <b>{tab}</b></span>
             <h1><Icon name={ICONS[tab]} size={24} />{tab}</h1>
             {dataPage && detail && <span className="small muted">{detail.name} · by {cfg?.period ?? 'month'} · updated {ago(detail.updated)}</span>}
           </div>
           <span className="spacer" />
+          <button className="search-btn" onClick={() => setSearching(true)} aria-label="Search (Ctrl+K)"><Icon name="search" size={16} /><span>Search…</span><kbd>Ctrl K</kbd></button>
           {busy && <span className="spinner" title="Updating" />}
           {dataPage && id && cfg && <>
             <button onClick={() => { toast('Preparing Excel report…', 'info'); api.download(id, 'xlsx', cfg).catch((e: Error) => setErr(e.message)) }}><Icon name="download" />Excel report</button>
