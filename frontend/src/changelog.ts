@@ -1,5 +1,8 @@
 // What's new, newest first. Shown in Settings → About.
 export const CHANGELOG: { version: string; date: string; items: string[] }[] = [
+  { version: '2.32.0', date: '2026-12-08', items: [
+    'Our ports is restyled in the console look: the harbour photo header with a grid overlay and monospaced readouts; a Facilities panel grouping every site by kind, each with its own colour and code tile; the selected port’s photo with its code and name over it, its key facts as specification tiles and its services as tags; services as numbered cards showing how many services each covers; milestones with a large year, a counter and earlier / later buttons; and a gallery led by one large photo. All the port information is unchanged.',
+  ] },
   { version: '2.31.0', date: '2026-12-08', items: [
     'Traffic & throughput is restyled as a traffic deck: a header panel with the total in large figures, the records and date range, a glowing sparkline of the trend, and readouts for the latest period, the change on last year, the forecast and the target (or the average when there is no target). Operational insights are now a grid of signal cards tagged up, down, watch, note or alert, and the breakdown table is a ranking with a bar for each value, its share and its change in the last period.',
   ] },

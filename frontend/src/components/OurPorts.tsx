@@ -1,4 +1,4 @@
-import { Fragment, useCallback, useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useState } from 'react'
 import { api, type Config, type PortBreakdown, type PortResult } from '../api'
 import { fmt, share } from '../format'
 import { FACILITIES, GALLERY, HISTORY, KINDS, SERVICES, findFacility, type Facility } from '../mplPorts'
@@ -60,11 +60,14 @@ export function OurPorts({ id, cfg, ps, setCfg, openPortOps, openSettings }: Pro
   const totals = r?.kpis.filter((k) => ['calls', 'teu', 'tonnes'].includes(k.key)) ?? []
   const unitName = measure === 'teu' ? 'TEU' : measure
 
+  const kindLabel = (k: string) => k === 'Port under development' ? 'Under development' : k === 'Regional port' ? 'Regional ports' : k === 'Local harbour' ? 'Local harbours (not ports)' : k === 'Main port' ? 'Main port' : k + 's'
+  const kindKey = (k: string) => k === 'Main port' ? 'main' : k === 'Regional port' ? 'reg' : k === 'Terminal' ? 'term' : k === 'Local harbour' ? 'local' : 'dev'
+
   return (
-    <>
-      <section className="hero" style={{ backgroundImage: 'url(/ports/hero.webp)' }}>
+    <div className="op">
+      <section className="hero op-hero" style={{ backgroundImage: 'url(/ports/hero.webp)' }}>
         <div className="hero-in">
-          <span className="hero-kicker">Maldives Ports Limited · since 1986</span>
+          <span className="hero-kicker">Our ports · Maldives Ports Limited · since 1986</span>
           <h2>The gateway to the Maldivian economy</h2>
           <p>The main port at Malé and two regional ports, Kulhudhuffushi in the north and Hithadhoo in Addu, with Hulhumalé Terminal next to MCH,
             two local harbours and Thilafushi Port under development. 100% government owned.</p>
@@ -80,17 +83,20 @@ export function OurPorts({ id, cfg, ps, setCfg, openPortOps, openSettings }: Pro
         </div>
       </section>
 
-      <div className="port-groups">
-        {KINDS.map((k) => (
-          <div key={k} className="port-group">
-            <span className="small muted">{k === 'Port under development' ? 'Under development' : k === 'Regional port' ? 'Regional ports' : k === 'Local harbour' ? 'Local harbours (not ports)' : k}</span>
-            <div className="chips">
-              {FACILITIES.filter((f) => f.kind === k).map((f) => (
-                <button key={f.id} className={`chip ${f.id === sel.id ? 'on' : ''}`} onClick={() => pick(f)}>
-                  <b>{f.short}</b> {f.name}</button>))}
-            </div>
-          </div>))}
-      </div>
+      <section className="card op-dir">
+        <header><h2>Facilities</h2><span className="small muted">{FACILITIES.length} sites · pick one to see its details</span></header>
+        <div className="op-groups">
+          {KINDS.map((k) => (
+            <div key={k} className={`op-group k-${kindKey(k)}`}>
+              <span className="op-group-h"><i />{kindLabel(k)}</span>
+              <div className="op-tiles">
+                {FACILITIES.filter((f) => f.kind === k).map((f) => (
+                  <button key={f.id} className={`op-tile ${f.id === sel.id ? 'on' : ''}`} aria-pressed={f.id === sel.id} onClick={() => pick(f)}>
+                    <b>{f.short}</b><span>{f.name}</span></button>))}
+              </div>
+            </div>))}
+        </div>
+      </section>
 
       <div className="ports-grid">
         <div className="card map-card">
@@ -100,23 +106,23 @@ export function OurPorts({ id, cfg, ps, setCfg, openPortOps, openSettings }: Pro
           {vol.size > 0 && <p className="small muted" style={{ margin: 0 }}>Bars show {unitName} in your data, current filters.</p>}
         </div>
 
-        <div className="card port-detail">
+        <div className={`card port-detail op-detail k-${kindKey(sel.kind)}`}>
           <div className="port-photo">
             <img key={sel.id + aerial} src={aerial && sel.aerial ? sel.aerial : sel.photo} alt={sel.name} />
+            <div className="op-cap"><span className="op-code">{sel.short}</span><div><span className="op-kind">{sel.kind}</span><h2>{sel.name}</h2></div></div>
             {sel.aerial && (
               <div className="segmented photo-toggle">
                 <button className={!aerial ? 'on' : ''} onClick={() => setAerial(false)}>Photo</button>
                 <button className={aerial ? 'on' : ''} onClick={() => setAerial(true)}>Aerial</button>
               </div>)}
           </div>
-          <header><h2>{sel.name}</h2><span className={`badge kind-${sel.kind === 'Port under development' ? 'dev' : 'ok'}`}>{sel.kind}</span></header>
-          <span className="small accent-text">{sel.role}</span>
+          <span className="op-role">{sel.role}</span>
           <p style={{ margin: 0 }}>{sel.text}</p>
-          <dl className="about">{sel.facts.map(([k, v]) => <Fragment key={k}><dt>{k}</dt><dd>{v}</dd></Fragment>)}</dl>
-          <div className="chips">{sel.services.map((s) => <span key={s} className="chip">{s}</span>)}</div>
+          <dl className="op-specs">{sel.facts.map(([k, v]) => <div key={k}><dt>{k}</dt><dd>{v}</dd></div>)}</dl>
+          <div className="op-svc">{sel.services.map((s) => <span key={s}>{s}</span>)}</div>
 
           <div className="in-data">
-            <b>In your data</b>
+            <span className="op-sub">In your data</span>
             {!id ? <span className="small muted">No port data yet. <button className="linkish" onClick={openSettings}>Upload it in Settings</button>.</span>
               : !byPort ? <span className="small muted">Your table has no port or terminal column, so figures can’t be split by port.{' '}
                 <button className="linkish" onClick={openSettings}>Set it in Settings → Column roles</button>.</span>
@@ -150,11 +156,12 @@ export function OurPorts({ id, cfg, ps, setCfg, openPortOps, openSettings }: Pro
       )}
 
       <div className="card">
-        <header><h2>Our services</h2></header>
-        <div className="services">
-          {SERVICES.map((s) => (
+        <header><h2>Our services</h2><span className="small muted">open a card to see what it covers</span></header>
+        <div className="services op-services">
+          {SERVICES.map((s, i) => (
             <details key={s.title} className="service">
-              <summary><b>{s.title}</b><span className="small muted">{s.text}</span></summary>
+              <summary><span className="op-n">{String(i + 1).padStart(2, '0')}</span><b>{s.title}</b><span className="small muted">{s.text}</span>
+                <span className="op-more">{s.items.length} services</span></summary>
               <div className="chips">{s.items.map((i) => <span key={i} className="chip">{i}</span>)}</div>
             </details>))}
         </div>
@@ -166,12 +173,20 @@ export function OurPorts({ id, cfg, ps, setCfg, openPortOps, openSettings }: Pro
           {HISTORY.map(([y_], i) => (
             <button key={y_} className={i === year ? 'on' : ''} onClick={() => setYear(i)}><i />{y_}</button>))}
         </div>
-        <p className="milestone"><b>{HISTORY[year][0]}</b> {HISTORY[year][1]}</p>
+        <div className="milestone op-ms">
+          <span className="op-ms-y">{HISTORY[year][0]}</span>
+          <p>{HISTORY[year][1]}</p>
+          <div className="op-ms-nav">
+            <span>{String(year + 1).padStart(2, '0')} / {String(HISTORY.length).padStart(2, '0')}</span>
+            <button className="ghost" aria-label="Earlier milestone" disabled={year === 0} onClick={() => setYear(year - 1)}>‹</button>
+            <button className="ghost" aria-label="Later milestone" disabled={year === HISTORY.length - 1} onClick={() => setYear(year + 1)}>›</button>
+          </div>
+        </div>
       </div>
 
       <div className="card">
         <header><h2>Gallery</h2><span className="small muted">photos: port.mv</span></header>
-        <div className="gallery">
+        <div className="gallery op-gallery">
           {GALLERY.map(([src, cap], i) => (
             <button key={src} onClick={() => setLightbox(i)} title={cap}><img src={src} alt={cap} loading="lazy" /></button>))}
         </div>
@@ -187,6 +202,6 @@ export function OurPorts({ id, cfg, ps, setCfg, openPortOps, openSettings }: Pro
           <button className="lb-nav next" aria-label="Next" onClick={(e) => { e.stopPropagation(); setLightbox((lightbox + 1) % GALLERY.length) }}>›</button>
         </div>
       )}
-    </>
+    </div>
   )
 }
