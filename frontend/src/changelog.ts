@@ -1,5 +1,8 @@
 // What's new, newest first. Shown in Settings → About.
 export const CHANGELOG: { version: string; date: string; items: string[] }[] = [
+  { version: '2.19.0', date: '2026-12-08', items: [
+    'A new “Access verified” animation after signing in, in the same console style: radar rings lock on, a glowing check mark draws in, a short status log fills in (credentials checked, loading port data, opening the dashboard) and a progress bar runs while the dashboard opens.',
+  ] },
   { version: '2.18.0', date: '2026-12-08', items: [
     'A new sign-in page in the same style as the app: a harbour-control console with the north-to-south port route under a slow radar sweep, and the sign-in form on a glass panel with a gradient Sign in button. On phones only the form shows.',
   ] },

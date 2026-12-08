@@ -99,22 +99,28 @@ function Login({ accounts, onDone }: { accounts: boolean; onDone: () => void }) 
     } catch (x) { setErr((x as Error).message) } finally { setBusy(false) }
   }
   if (ok) return (
-    <div className="auth-ok" role="status">
-      <svg className="ok-art" viewBox="0 0 220 180" aria-hidden="true">
-        <g className="ok-streaks">
-          <rect x="18" y="62" width="120" height="22" rx="11" /><rect x="40" y="98" width="96" height="22" rx="11" />
-          <rect x="84" y="128" width="112" height="22" rx="11" /><rect x="150" y="40" width="38" height="22" rx="11" />
-          <rect x="128" y="80" width="40" height="18" rx="9" />
-        </g>
-        <g className="ok-spark">
-          <circle cx="62" cy="40" r="4" /><circle cx="22" cy="118" r="2.5" /><circle cx="58" cy="160" r="4.5" />
-          <circle cx="160" cy="164" r="2.5" /><circle cx="196" cy="112" r="3" />
-          <path d="M176 22v10M171 27h10M18 92v8M14 96h8M170 136v8M166 140h8" />
-        </g>
-        <g className="ok-badge"><circle cx="110" cy="92" r="40" /><path className="ok-tick" d="M92 93l12 12 24-26" /></g>
+    <div className="auth-ok v2" role="status">
+      <div className="okc-grid" aria-hidden="true" />
+      <svg className="okc-art" viewBox="0 0 240 240" aria-hidden="true">
+        <defs>
+          <radialGradient id="okcSweep" cx="0" cy="0" r="1" gradientUnits="userSpaceOnUse" gradientTransform="translate(120 120) scale(110)">
+            <stop offset="0" stopColor="#38bdf8" stopOpacity=".45" /><stop offset="1" stopColor="#38bdf8" stopOpacity="0" />
+          </radialGradient>
+          <linearGradient id="okcRing" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stopColor="#38bdf8" /><stop offset="1" stopColor="#2dd4bf" /></linearGradient>
+        </defs>
+        <circle cx="120" cy="120" r="108" className="okc-ring r3" /><circle cx="120" cy="120" r="80" className="okc-ring r2" />
+        <path d="M120 6v24M120 210v24M6 120h24M210 120h24" className="okc-ticks" />
+        <g className="okc-sweep"><path d="M120 120 L120 10 A110 110 0 0 1 215 65 Z" fill="url(#okcSweep)" /></g>
+        <circle cx="120" cy="120" r="52" className="okc-lock" stroke="url(#okcRing)" />
+        <circle cx="120" cy="120" r="40" className="okc-core" />
+        <path d="M102 121l12 12 26-28" className="okc-tick" />
       </svg>
       <b>Access verified</b>
-      <span>Opening the dashboard…</span>
+      <ul className="okc-log" aria-hidden="true">
+        <li><i />Credentials checked</li><li><i />Loading port data</li><li><i />Opening the dashboard</li>
+      </ul>
+      <div className="okc-bar" aria-hidden="true"><i /></div>
+      <span className="sr-only">Opening the dashboard…</span>
     </div>
   )
   return (
