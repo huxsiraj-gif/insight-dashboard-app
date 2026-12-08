@@ -4,7 +4,7 @@ import { Icon } from './Icon'
 
 const CARDS: { tab: Tab; icon: string; text: string; hue: string }[] = [
   { tab: 'Port operations', icon: 'ship', text: 'Calls, TEU, turnaround, unloading and loading, call patterns', hue: '#2f80ed' },
-  { tab: 'Our ports', icon: 'anchor', text: 'The main port, terminal, regional ports and harbours on a map', hue: '#0ea5a4' },
+  { tab: 'Our ports', icon: 'anchor', text: 'Our port network from north to south: the main port, terminal, regional ports and harbours', hue: '#0ea5a4' },
   { tab: 'Traffic & throughput', icon: 'bars', text: 'Throughput by period, segment and port', hue: '#6366f1' },
   { tab: 'Traffic forecast', icon: 'trend', text: 'The next months forecast, with a range', hue: '#8b5cf6' },
   { tab: 'Performance targets', icon: 'target', text: 'Actuals against targets and last year', hue: '#ec4899' },

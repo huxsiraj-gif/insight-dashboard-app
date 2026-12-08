@@ -1,5 +1,9 @@
 // What's new, newest first. Shown in Settings → About.
 export const CHANGELOG: { version: string; date: string; items: string[] }[] = [
+  { version: '2.17.0', date: '2026-12-08', items: [
+    'A new look across the app, our own rather than other port tools’: a deep navy sidebar with a glowing marker on the current page, a dotted page background, KPI tiles styled as instrument readouts with monospaced figures, underline tabs with a glowing marker, gradient primary buttons, cleaner tables with monospaced headings, and glowing edges on the Home tiles.',
+    'Our ports → Where we operate no longer uses a map. It shows the port network from north to south: Kulhudhuffushi, the Greater Malé ports and Hithadhoo on one route line, with each port’s type, its distance from Malé and a bar for its share of your data. Click a port to see its details.',
+  ] },
   { version: '2.16.0', date: '2026-12-08', items: [
     'A more distinctive chart style, our own rather than the look of other port tools: gradient bars, softly glowing lines with a pulsing marker on the latest value, a dark tooltip with monospaced figures, dotted grids, monospaced axis labels, and an accent strip and corner glow on every chart card.',
     'The main chart on Port operations shows the average as a dashed line. The Throughput tab uses the app’s own colours.',

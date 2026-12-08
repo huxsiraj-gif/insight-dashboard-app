@@ -3,7 +3,7 @@ import { api, type Config, type PortBreakdown, type PortResult } from '../api'
 import { fmt, share } from '../format'
 import { FACILITIES, GALLERY, HISTORY, KINDS, SERVICES, findFacility, type Facility } from '../mplPorts'
 import type { PortSettings } from './PortView'
-import { PortMap } from './PortMap'
+import { PortNetwork } from './PortNetwork'
 
 interface Props {
   id: string | null; cfg: Config | null; ps: PortSettings | null
@@ -58,7 +58,7 @@ export function OurPorts({ id, cfg, ps, setCfg, openPortOps, openSettings }: Pro
   }, [lightbox])
 
   const totals = r?.kpis.filter((k) => ['calls', 'teu', 'tonnes'].includes(k.key)) ?? []
-  const dot = useCallback((f: Facility) => 7 + 11 * Math.sqrt(Number(vol.get(f.id)?.[measure as keyof Volume] ?? 0) / maxVol), [vol, measure, maxVol])
+  const unitName = measure === 'teu' ? 'TEU' : measure
 
   return (
     <>
@@ -94,9 +94,10 @@ export function OurPorts({ id, cfg, ps, setCfg, openPortOps, openSettings }: Pro
 
       <div className="ports-grid">
         <div className="card map-card">
-          <header><h2>Where we operate</h2><span className="small muted">click a port to fly to it</span></header>
-          <PortMap sel={sel} pick={pick} size={dot} />
-          <p className="small muted" style={{ margin: 0 }}>Positions are approximate. Scroll or pinch to zoom once you click the map.{vol.size > 0 && ` Circle size shows ${measure === 'teu' ? 'TEU' : measure} in your data.`}</p>
+          <header><h2>Where we operate</h2><span className="small muted">north to south · click a port</span></header>
+          <PortNetwork sel={sel} pick={pick} unit={unitName}
+            value={(f) => { const v = vol.get(f.id); return v ? { v: Number(v[measure as keyof Volume] ?? 0), of: maxVol } : null }} />
+          {vol.size > 0 && <p className="small muted" style={{ margin: 0 }}>Bars show {unitName} in your data, current filters.</p>}
         </div>
 
         <div className="card port-detail">
