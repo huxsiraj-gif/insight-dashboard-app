@@ -1,5 +1,8 @@
 // What's new, newest first. Shown in Settings → About.
 export const CHANGELOG: { version: string; date: string; items: string[] }[] = [
+  { version: '2.23.0', date: '2026-12-08', items: [
+    'Help is now a help centre: a search box that filters everything on the page as you type, quick-jump buttons, Getting started as numbered steps, KPI definitions as cards, recognised column names as grouped chips (matches highlighted), the three roles as cards, and keyboard shortcuts as keycaps, now including Ctrl K, / and Ctrl B.',
+  ] },
   { version: '2.22.0', date: '2026-12-08', items: [
     'Settings is restyled: a section menu on the left with an icon and a short hint for each section (a scrolling strip on phones), Light, Dark and Match device as preview tiles, round colour swatches, switch-style toggles, About as status tiles, and What’s new as a release timeline (earlier releases fold away).',
   ] },
