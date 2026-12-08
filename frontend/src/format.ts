@@ -1,5 +1,9 @@
 const compact = new Intl.NumberFormat(undefined, { notation: 'compact', maximumFractionDigits: 1 })
-const full = new Intl.NumberFormat(undefined, { maximumFractionDigits: 2 })
+const full2 = new Intl.NumberFormat(undefined, { maximumFractionDigits: 2 })
+const full1 = new Intl.NumberFormat(undefined, { maximumFractionDigits: 1 })
+const full0 = new Intl.NumberFormat(undefined, { maximumFractionDigits: 0 })
+// fewer decimals as numbers grow: 1,335 not 1,334.53; 64.2 not 64.16; 0.45 stays 0.45
+const full = { format: (v: number) => (Math.abs(v) >= 100 ? full0 : Math.abs(v) >= 10 ? full1 : full2).format(v) }
 
 let style: 'compact' | 'full' = 'compact'
 export const setNumberStyle = (s: 'compact' | 'full') => { style = s }

@@ -115,9 +115,24 @@ export interface PortRoleOption { label: string; kind: string; multi: boolean; c
 export interface PortResult {
   roles: Record<string, string | string[]>; detected: Record<string, string | string[]>; berths: number | null
   role_options: Record<string, PortRoleOption>; kpis: PortKpi[]; labels: string[]; series: Record<string, (number | null)[]>
-  breakdowns: PortBreakdown[]; sizes?: PortSizes | null; calls?: PortCalls | null; split: { measure: string; import: number | null; export: number | null }[]
+  breakdowns: PortBreakdown[]; sizes?: PortSizes | null; calls?: PortCalls | null; handling?: PortHandling | null; split: { measure: string; import: number | null; export: number | null }[]
   rows: number; per_call: boolean; insights: Insight[]; notes: string[]
   structure: PortStructure | null
+}
+export type TurnStat = { calls: number; p25: number | null; median: number | null; p75: number | null; p90: number | null }
+export interface PortHandling {
+  labels: string[]; classes: string[]
+  teu: { period: string; calls: number; unload: number | null; load: number | null; load_pct: number | null; unload_per_call: number | null
+    load_per_call: number | null; unload_median: number | null; load_median: number | null; unload_max: number | null; load_max: number | null }[]
+  tonnes: { period: string; calls: number; tonnes: number | null; per_call: number | null; median: number | null; max: number | null }[]
+  turn?: ({ period: string } & Record<string, TurnStat | string>)[]
+  stay_bands?: CallCounts[]
+  teu_per_hour?: { period: string; value: number | null }[]
+  call_size?: { name: string; calls: number; median: number | null; p90: number | null; teu_per_hour: number | null }[]
+  agents?: { agent: string; class: string; calls: number; median: number | null; p90: number | null }[]
+  longest?: { vessel: string | null; class: string; agent: string | null; arrived: string; departed: string; days: number | null }[]
+  open?: { vessel: string | null; class: string; agent: string | null; arrived: string }[]
+  open_count?: number; backwards?: number; over_max?: number
 }
 export type CallCounts = { name: string } & Record<string, number | string | null>
 export interface PortCalls {

@@ -3,18 +3,19 @@ import { Bar, BarChart, CartesianGrid, LabelList, Line, LineChart, ResponsiveCon
 import { api, type Config, type PortKpi, type PortCalls, type PortResult, type PortSizes, type PortStructure } from '../api'
 import { C, SERIES, fmt, pct, share } from '../format'
 import { Legend, Sparkline, Tip, axis, yAxis } from './Charts'
+import { DataChecks, Turnaround, UnloadLoad } from './PortHandling'
 
 type Roles = Record<string, string | string[] | null>
 
 const VOLUME = new Set(['calls', 'teu', 'boxes', 'tonnes', 'revenue'])
-const hours = (v: number) => (v < 72 ? `${fmt(v)} h` : `${fmt(v / 24)} days`)
+const hours = (v: number) => (v < 72 ? `${Math.round(v)} h` : `${(v / 24).toFixed(1)} days`)
 
 /** Format a port metric by its unit. */
 export function fmtUnit(v: number | null | undefined, unit: string) {
   if (v == null) return '–'
   if (unit === '%') return share(v)
   if (unit === 'h') return hours(v)
-  if (unit === 'days') return `${fmt(v)} days`
+  if (unit === 'days') return `${v.toFixed(1)} days`
   if (unit === 'moves/h') return `${fmt(v)} /h`
   return fmt(v)
 }
@@ -71,6 +72,8 @@ export function PortView({ id, cfg, ps, openSettings }: { id: string; cfg: Confi
   const { r, err } = usePort(id, cfg, ps)
   const [metric, setMetric] = useState<string | null>(null)
   const [dim, setDim] = useState<string | null>(null)
+  const [tab, setTabState] = useState(() => localStorage.getItem('insight:port-tab') ?? 'overview')
+  const setTab = (t: string) => { setTabState(t); localStorage.setItem('insight:port-tab', t) }
 
   if (err) return <div className="error">{err}</div>
   if (!r) return <Skeleton />
@@ -79,15 +82,42 @@ export function PortView({ id, cfg, ps, openSettings }: { id: string; cfg: Confi
   const m = metric && r.series[metric] ? metric : (kpis.find((k) => ['teu', 'tonnes', 'calls'].includes(k.key))?.key ?? kpis[0]?.key)
   const mk = kpis.find((k) => k.key === m)
   const data = r.labels.map((l, i) => ({ label: l, value: m ? r.series[m]?.[i] ?? null : null }))
-  const b = r.breakdowns.find((x) => x.by === dim) ?? r.breakdowns[0]
+  const b = r.breakdowns.find((x) => x.by === dim) ?? r.breakdowns.find((x) => x.by === 'agent') ?? r.breakdowns.find((x) => x.rows.length > 1) ?? r.breakdowns[0]
   const cols = b ? COLS.filter(([c]) => b.rows.some((row) => row[c] != null)) : []
   const barKey = b?.sort ?? 'calls'
+  const h = r.handling
+  const tabs: [string, string][] = [
+    ['overview', 'Overview'],
+    ...(h && (h.teu.length || h.tonnes.length) ? [['unload', 'Unload & load'] as [string, string]] : []),
+    ...(h?.turn ? [['turn', 'Turnaround'] as [string, string]] : []),
+    ...(r.sizes ? [['sizes', 'Container sizes'] as [string, string]] : []),
+    ...(r.calls ? [['calls', 'Call patterns'] as [string, string]] : []),
+    ...(b || r.split.length ? [['breakdowns', 'By agent, port & more'] as [string, string]] : []),
+    ['checks', 'Data checks'],
+  ]
+  const cur = tabs.some(([k]) => k === tab) ? tab : 'overview'
+  const tabInsights = (re: RegExp) => r.insights.filter((i) => re.test(i.text))
+  const TAB_RE: Record<string, RegExp> = {
+    unload: /unloaded|loading|freight tonnes/i, turn: /port time|turnaround|TEU an hour|stay|departure/i,
+    sizes: /40ft|20ft|by size/i, calls: /returns every|seasonal|arrivals|default time/i, breakdowns: /agent|largest|import/i,
+  }
+  const Key = ({ k }: { k: string }) => {
+    const list = TAB_RE[k] ? tabInsights(TAB_RE[k]) : []
+    return list.length ? (
+      <div className="card"><header><h2>Key points</h2></header>
+        <ul className="insights">{list.map((i, n) => <li key={n}><span className={`dot ${i.kind}`} />{i.text}</li>)}</ul></div>) : null
+  }
 
   return (
     <>
       {kpis.length === 0 && (
         <div className="card"><p>No port measures found in this table. In <button className="linkish" onClick={openSettings}>Settings → Column roles</button>,
           tell the app which columns hold arrival/berthing/departure times, TEU, tonnes, calls or revenue.</p></div>)}
+      <div className="tabs" role="tablist" aria-label="Port insights">
+        {tabs.map(([k, l]) => <button key={k} role="tab" aria-selected={cur === k} className={cur === k ? 'on' : ''} onClick={() => setTab(k)}>{l}</button>)}
+      </div>
+
+      {cur === 'overview' && (<>
       <div className="kpis">{kpis.map((k) => <Tile key={k.key} k={k} />)}</div>
 
       {mk && data.length > 1 && (
@@ -120,10 +150,6 @@ export function PortView({ id, cfg, ps, openSettings }: { id: string; cfg: Confi
         </div>
       )}
 
-      {r.sizes && <Sizes z={r.sizes} labels={r.labels} period={cfg.period} />}
-
-      {r.calls && <CallPatterns z={r.calls} labels={r.labels} period={cfg.period} />}
-
       {r.structure && <Structure s={r.structure} />}
 
       <div className="card">
@@ -134,6 +160,15 @@ export function PortView({ id, cfg, ps, openSettings }: { id: string; cfg: Confi
         </ul>
         {r.notes.length > 0 && <ul className="small muted" style={{ marginBottom: 0 }}>{r.notes.map((n) => <li key={n}>{n}</li>)}</ul>}
       </div>
+      </>)}
+
+      {cur === 'unload' && h && (<><Key k="unload" /><UnloadLoad h={h} period={cfg.period} /></>)}
+      {cur === 'turn' && h && (<><Key k="turn" /><Turnaround h={h} period={cfg.period} /></>)}
+      {cur === 'sizes' && r.sizes && (<><Key k="sizes" /><Sizes z={r.sizes} labels={r.labels} period={cfg.period} /></>)}
+      {cur === 'calls' && r.calls && (<><Key k="calls" /><CallPatterns z={r.calls} labels={r.labels} period={cfg.period} /></>)}
+      {cur === 'checks' && <DataChecks h={h} notes={r.notes} />}
+
+      {cur === 'breakdowns' && (<>
 
       {b && (
         <div className="cols">
@@ -175,6 +210,8 @@ export function PortView({ id, cfg, ps, openSettings }: { id: string; cfg: Confi
                 <td>{share((s.import ?? 0) / (((s.import ?? 0) + (s.export ?? 0)) || 1))}</td></tr>))}</tbody></table>
         </div>
       )}
+
+      </>)}
 
       <p className="small muted">Columns are matched to port measures automatically.{' '}
         <button className="linkish" onClick={openSettings}>Check or change column roles in Settings</button>.</p>

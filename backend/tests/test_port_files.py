@@ -157,3 +157,30 @@ def test_call_patterns():
     tv = z["top_vessels"][0]
     assert (tv["vessel"], tv["class"], tv["calls"], tv["agent"]) == ("Celestia", "Container", 3, "Lily")
     assert z["in_port"]["Container"][0] > 0   # March: a container vessel in port on 6 of 31 days
+
+
+def test_handling_and_turnaround():
+    """Unload/load per call, TEU an hour, stay bands, longest stays and calls with no departure."""
+    df = pd.DataFrame({
+        "vessel_name": ["Celestia", "Niumath", "MSS Galena", "Bluha"],
+        "arrival_at": pd.to_datetime(["2026-05-01 06:00", "2026-05-02 06:00", "2026-05-03 06:00", "2026-05-20 06:00"]),
+        "agent_name": ["Lily", "Midsea", "MSSC", "Woodlane"],
+        "Non_cont_Unload_Freight_Ton": [0, 400, 0, 250], "Unload_TEUS": [600, 0, 1200, 0], "Load_TEUS": [400, 0, 600, 0],
+        "departed_at": pd.to_datetime(["2026-05-06 06:00", "2026-05-03 18:00", "2026-05-13 06:00", None]),
+    })
+    p = client.post("/api/imports/preview", files={"file": ("voyages may.xlsx", _file(df))}).json()
+    sh = p["sheets"][0]
+    sh["port"] = "Malé Commercial Harbour"
+    sh["target"] = {"mode": "new", "table": "voyages_may"}
+    client.post(f"/api/imports/{p['import_id']}/commit", json={"sheets": [sh]})
+    h = client.post("/api/datasets/voyages_may/port", json={"period": "month"}).json()["handling"]
+    t = h["teu"][0]
+    assert (t["calls"], t["unload"], t["load"], t["unload_per_call"], t["unload_max"]) == (2, 1800, 1000, 900, 1200)
+    assert abs(t["load_pct"] - 1000 / 1800) < 0.001
+    assert h["tonnes"][0]["tonnes"] == 650 and h["tonnes"][0]["calls"] == 2
+    assert h["turn"][0]["Container"]["median"] == 180   # 120 h and 240 h
+    assert abs(h["teu_per_hour"][0]["value"] - (1000 / 120 + 1800 / 240) / 2) < 0.01
+    bands = {x["name"]: x for x in h["stay_bands"]}
+    assert bands["1–2 days"]["Non-container"] == 1 and bands["4–7 days"]["Container"] == 1 and bands["2+ wks"]["Container"] == 0
+    assert h["longest"][0]["vessel"] == "MSS Galena" and h["longest"][0]["days"] == 10
+    assert h["open_count"] == 1 and h["open"][0]["vessel"] == "Bluha"

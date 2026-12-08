@@ -390,6 +390,7 @@ def analyze(ds_id: str, filters: dict[str, list[str]], period: str, roles_in: di
     result = {
         "sizes": _sizes(df, f, roles, period, periods),
         "calls": _call_patterns(f, period, periods),
+        "handling": _handling(df, f, roles, periods, period),
         "structure": _structure_summary(f, breakdowns),
         "roles": {k: v for k, v in roles.items()}, "detected": detected, "berths": berths,
         "role_options": _role_options(types, df),
@@ -465,6 +466,146 @@ def _sizes(df: pd.DataFrame, f: pd.DataFrame, roles: dict, period: str, periods:
                              "share40": A.fnum(float(row["40ft"]) / float(row["boxes"])) if "40ft" in sizes else None})
     return {"rows": rows, "dirs": dirs, "series": series, "total": A.fnum(total) if total else None, "container_only": only,
             "by_agent": by_agent, "agents": int(len(g)) if "agent" in f else 0, "agent_series": agent_series}
+
+
+STAY_BANDS = [(0, 24, "<1 day"), (24, 48, "1–2 days"), (48, 96, "2–4 days"), (96, 168, "4–7 days"), (168, 336, "1–2 wks"), (336, None, "2+ wks")]
+CALL_SIZE_BANDS = [(0, 500, "<500 TEU"), (500, 1000, "500–999"), (1000, 1500, "1,000–1,499"), (1500, None, "1,500+")]
+MAX_STAY_H = 720   # stays over 30 days are left out of turnaround figures: lay-ups, repairs or missing departures
+
+
+def _q(s: pd.Series, q: float):
+    s = s.dropna()
+    return A.fnum(float(s.quantile(q))) if len(s) else None
+
+
+def _handling(df: pd.DataFrame, f: pd.DataFrame, roles: dict, periods: list, period: str) -> dict | None:
+    """Unloading and loading per call, and turnaround from arrival to departure, container and non-container vessels apart."""
+    if not periods:
+        return None
+    if "cargo_class" in f:
+        cont, nonc = f["cargo_class"] == "Containerised", f["cargo_class"] == "Non-containerised"
+    else:
+        cont = f["teu"].fillna(0) > 0 if "teu" in f else pd.Series(False, index=f.index)
+        nonc = (f["tonnes"].fillna(0) > 0) & ~cont if "tonnes" in f else pd.Series(False, index=f.index)
+    cont, nonc = cont.fillna(False), nonc.fillna(False)
+    freq = periods[0].freq
+    pr = f["when"].dt.to_period(freq)
+    labels = [A.label(p, period) for p in periods]
+    out: dict = {"labels": labels}
+
+    # unloaded and loaded TEU from columns named by direction
+    cols = roles.get("teu") or []
+    imp = [c for c in cols if IMPORT_NAME.search(_words(c))]
+    exp = [c for c in cols if EXPORT_NAME.search(_words(c)) and c not in imp]
+    rows = []
+    if imp and exp and cont.any():
+        u, l = _sum(df, imp).where(cont), _sum(df, exp).where(cont)
+        for p, lab in zip(periods, labels):
+            m = cont & (pr == p)
+            if not m.any():
+                continue
+            n = int(m.sum())
+            uu, ll = u[m], l[m]
+            rows.append({"period": lab, "calls": n, "unload": A.fnum(float(uu.sum())), "load": A.fnum(float(ll.sum())),
+                         "load_pct": A.fnum(float(ll.sum() / uu.sum())) if uu.sum() else None,
+                         "unload_per_call": A.fnum(float(uu.sum() / n)), "load_per_call": A.fnum(float(ll.sum() / n)),
+                         "unload_median": _q(uu, 0.5), "load_median": _q(ll, 0.5),
+                         "unload_max": A.fnum(float(uu.max())), "load_max": A.fnum(float(ll.max()))})
+    out["teu"] = rows
+    rows = []
+    if "tonnes" in f and nonc.any():
+        for p, lab in zip(periods, labels):
+            m = nonc & (pr == p)
+            if not m.any():
+                continue
+            t = f.loc[m, "tonnes"]
+            rows.append({"period": lab, "calls": int(m.sum()), "tonnes": A.fnum(float(t.sum())),
+                         "per_call": A.fnum(float(t.sum() / m.sum())), "median": _q(t, 0.5), "max": A.fnum(float(t.max()))})
+    out["tonnes"] = rows
+
+    classes = [(c, m) for c, m in (("Container", cont), ("Non-container", nonc)) if m.any()] or [("All vessels", pd.Series(True, index=f.index))]
+    out["classes"] = [c for c, _ in classes]
+    if "turn_h" in f:
+        t = f["turn_h"].where(f["turn_h"] <= MAX_STAY_H)
+        turn = []
+        for p, lab in zip(periods, labels):
+            row: dict = {"period": lab}
+            for c, m in classes:
+                v = t[m & (pr == p)]
+                row[c] = {"calls": int(v.notna().sum()), "p25": _q(v, 0.25), "median": _q(v, 0.5), "p75": _q(v, 0.75), "p90": _q(v, 0.9)}
+            turn.append(row)
+        out["turn"] = turn
+        bands = []
+        for lo, hi, lab in STAY_BANDS:
+            row = {"name": lab}
+            for c, m in classes:
+                row[c] = int((m & (f["turn_h"] >= lo) & ((f["turn_h"] < hi) if hi else True)).sum())
+            bands.append(row)
+        out["stay_bands"] = bands
+        if "teu" in f and cont.any():   # handling rate: TEU per hour in port, median call
+            rate = (f["teu"] / f["turn_h"]).where(cont & (t > 0))
+            out["teu_per_hour"] = [{"period": lab, "value": _q(rate[pr == p], 0.5)} for p, lab in zip(periods, labels)]
+            sizes = []
+            for lo, hi, lab in CALL_SIZE_BANDS:
+                m = cont & (f["teu"] >= lo) & ((f["teu"] < hi) if hi else True)
+                if m.any():
+                    sizes.append({"name": lab, "calls": int(m.sum()), "median": _q(t[m], 0.5), "p90": _q(t[m], 0.9),
+                                  "teu_per_hour": _q(rate[m], 0.5)})
+            out["call_size"] = sizes
+        if "agent" in f:
+            ag = []
+            for c, m in classes:
+                g = pd.DataFrame({"agent": f["agent"], "t": t})[m & t.notna()].dropna(subset=["agent"]).groupby("agent")["t"]
+                st = g.agg(["count", "median", lambda x: x.quantile(0.9)])
+                st.columns = ["calls", "median", "p90"]
+                for name, x in st[st["calls"] >= 5].sort_values("calls", ascending=False).head(8).iterrows():
+                    ag.append({"agent": str(name), "class": c, "calls": int(x["calls"]),
+                               "median": A.fnum(float(x["median"])), "p90": A.fnum(float(x["p90"]))})
+            out["agents"] = ag
+
+    def cls(i):
+        return "Container" if cont[i] else "Non-container" if nonc[i] else "–"
+
+    def who(i, k):
+        return str(f.at[i, k]) if k in f and pd.notna(f.at[i, k]) else None
+
+    if "arr" in f and "dep" in f:
+        stay = (f["dep"] - f["arr"]).dt.total_seconds() / 86400
+        long = stay[stay > 0].sort_values(ascending=False).head(10)
+        out["longest"] = [{"vessel": who(i, "vessel"), "class": cls(i), "agent": who(i, "agent"),
+                           "arrived": f.at[i, "arr"].strftime("%Y-%m-%d"), "departed": f.at[i, "dep"].strftime("%Y-%m-%d"),
+                           "days": A.fnum(float(v))} for i, v in long.items()]
+        op = f[f["arr"].notna() & f["dep"].isna()].sort_values("arr")
+        out["open"] = [{"vessel": who(i, "vessel"), "class": cls(i), "agent": who(i, "agent"),
+                        "arrived": f.at[i, "arr"].strftime("%Y-%m-%d")} for i in op.index[:25]]
+        out["open_count"] = int(len(op))
+        out["backwards"] = int(((f["dep"] - f["arr"]).dt.total_seconds() < 0).sum())
+        out["over_max"] = int((stay * 24 > MAX_STAY_H).sum())
+    return out
+
+
+def _handling_insight(r: dict, add) -> None:
+    h = r.get("handling")
+    if not h:
+        return
+    t = h.get("teu") or []
+    if len(t) >= 2 and t[-1].get("load_pct") is not None:
+        x = t[-1]
+        add("info", f"In {x['period']} container vessels unloaded {x['unload']:,.0f} TEU ({x['unload_per_call']:,.0f} a call) "
+            f"and loaded {x['load']:,.0f} ({x['load_per_call']:,.0f} a call): loading was {x['load_pct']:.0%} of unloading.")
+    rate = [x for x in h.get("teu_per_hour") or [] if x["value"] is not None]
+    if len(rate) >= 3:
+        last, low = rate[-1], min(rate, key=lambda x: x["value"])
+        add("warn" if last is low else "info", f"Median container handling rate in {last['period']}: {last['value']:.1f} TEU an hour in port"
+            + (", the lowest of any period shown." if last is low else f" (range {low['value']:.1f}–{max(x['value'] for x in rate):.1f})."))
+    cs = h.get("call_size") or []
+    if len(cs) >= 2 and cs[0].get("median") and cs[-1].get("median") and cs[-1]["median"] > cs[0]["median"] * 1.3:
+        add("info", f"Bigger calls stay longer: calls of {cs[-1]['name']} TEU stay a median {_h(cs[-1]['median'])}, "
+            f"calls of {cs[0]['name']} {_h(cs[0]['median'])}.")
+    if h.get("open_count"):
+        add("warn", f"{h['open_count']} calls have an arrival but no departure time; they are left out of turnaround figures.")
+    if h.get("backwards"):
+        add("warn", f"{h['backwards']} calls depart before they arrive: check those dates.")
 
 
 CLASS_LABEL = {"Containerised": "Container", "Non-containerised": "Conventional"}
@@ -858,6 +999,7 @@ def insights(r: dict, period: str) -> list[dict]:
             if slow:
                 add("info", f"Longest average turnaround by {pb['label'].lower()}: {slow['name']} ({_h(slow['turn_h'])}).")
     _size_insight(r, period, add)
+    _handling_insight(r, add)
     _call_insight(r, add)
     for s in r["split"]:
         tot = (s["import"] or 0) + (s["export"] or 0)

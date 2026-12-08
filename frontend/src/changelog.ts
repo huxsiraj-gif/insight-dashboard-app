@@ -1,5 +1,12 @@
 // What's new, newest first. Shown in Settings → About.
 export const CHANGELOG: { version: string; date: string; items: string[] }[] = [
+  { version: '2.9.0', date: '2026-12-08', items: [
+    'Port operations is split into tabs: Overview, Unload & load, Turnaround, Container sizes, Call patterns, By agent, port & more, and Data checks. Each tab opens with its key points, and the app remembers the last tab you used.',
+    'Unload & load: unloaded and loaded TEU on container vessels by period, per call and biggest call, loaded as a share of unloaded, and freight tonnes on non-container vessels with the median and biggest call.',
+    'Turnaround: median time in port by period with the middle half shaded, the slowest 10%, the container handling rate (TEU an hour in port), time in port by call size, how long vessels stay, time in port by agent, and the longest stays.',
+    'Data checks: calls with no departure time, departures before arrival and stays over 30 days, with the calls still open listed.',
+    'Numbers are easier to read: fewer decimals (1,335 not 1,334.53; 6.4 days not 6.43 days). The breakdown tab opens on vessel agents.',
+  ] },
   { version: '2.8.0', date: '2026-12-08', items: [
     'New “Vessel call patterns” card on Port operations, container and conventional (non-container) vessels apart: calls by month of the year, by day of the week and by hour, how often the same vessel returns, vessels in port at once by period, and the most frequent vessels.',
     'Port insights give each vessel class’s calls, how often the same vessel returns and how many arrivals bunch within 24 hours, name strongly seasonal calls, and warn when one arrival time (such as 06:00) looks like a default entry.',

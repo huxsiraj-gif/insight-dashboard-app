@@ -105,6 +105,7 @@ button.danger { color: var(--c-bad); }
 table { width: 100%; border-collapse: collapse; font-size: 13px; font-variant-numeric: tabular-nums; }
 th, td { padding: 6px 8px; border-bottom: 1px solid var(--line); text-align: right; white-space: nowrap; }
 th:first-child, td:first-child { text-align: left; }
+th.txt, td.txt { text-align: left; white-space: normal; }
 th { color: var(--muted); font-weight: 500; font-size: 12px; position: sticky; top: 0; background: var(--panel); }
 th.sort { cursor: pointer; }
 .scroll { overflow: auto; max-height: 520px; }
