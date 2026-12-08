@@ -1,5 +1,8 @@
 // What's new, newest first. Shown in Settings → About.
 export const CHANGELOG: { version: string; date: string; items: string[] }[] = [
+  { version: '2.36.0', date: '2026-12-08', items: [
+    'Settings is restyled as a control panel: a dark, numbered section rail with a glowing marker; a header panel naming the section you are on, what it covers and its place in the list, with a status strip showing the table in use, its records, where data is stored, the current look and who is signed in. Port data now shows the database table, records, columns and last update as tiles, and resetting this device sits in its own clearly marked danger zone. All settings work as before.',
+  ] },
   { version: '2.35.0', date: '2026-12-08', items: [
     'Help is restyled as an operator manual: a header panel with readouts for the KPIs, column names, roles and shortcuts it covers, and a match count while you search; a contents rail with numbered sections that follows where you are on the page; numbered section headings; each KPI with its formula (for example ATD − ATA); a table of what administrators, editors and viewers can do; and the words you search for highlighted in the results.',
   ] },

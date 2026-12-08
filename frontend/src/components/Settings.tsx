@@ -20,15 +20,15 @@ interface Props {
 
 const SECTIONS = ['Port data', 'Column roles', 'Analysis', 'Appearance', 'Preferences', 'My account', 'Users', 'About'] as const
 type Section = typeof SECTIONS[number]
-const META: Record<Section, { icon: string; hint: string }> = {
-  'Port data': { icon: 'table', hint: 'Upload and choose tables' },
-  'Column roles': { icon: 'sliders', hint: 'Which column is which' },
-  'Analysis': { icon: 'stats', hint: 'KPIs, filters, cleaning' },
-  'Appearance': { icon: 'sun', hint: 'Mode, colours, numbers' },
-  'Preferences': { icon: 'gear', hint: 'Start page, period' },
-  'My account': { icon: 'user', hint: 'Name and password' },
-  'Users': { icon: 'user', hint: 'People and access' },
-  'About': { icon: 'help', hint: 'Version and what’s new' },
+const META: Record<Section, { icon: string; hint: string; about: string }> = {
+  'Port data': { icon: 'table', hint: 'Upload, choose tables', about: 'Choose which port data table the app analyses, upload new workbooks and get the template.' },
+  'Column roles': { icon: 'sliders', hint: 'Which column is which', about: 'Tell the app which column holds each port measure, date and location.' },
+  'Analysis': { icon: 'stats', hint: 'KPIs, filters, cleaning', about: 'The measure, period, forecast, target, filters and data cleaning used across every page.' },
+  'Appearance': { icon: 'sun', hint: 'Mode, colours, numbers', about: 'Light or dark mode, colour theme, density, number format and animations.' },
+  'Preferences': { icon: 'gear', hint: 'Start page, period', about: 'Where the app opens and the default period, saved on this device.' },
+  'My account': { icon: 'user', hint: 'Name and password', about: 'Who you are signed in as, your access and your password.' },
+  'Users': { icon: 'user', hint: 'People and access', about: 'Add people, set their role and locations, reset passwords and disable accounts.' },
+  'About': { icon: 'help', hint: 'Version and what’s new', about: 'Version, server and database status, and the release notes.' },
 }
 
 export function UploadDrop({ onFiles, busy }: { onFiles: (f: FileList | null) => void; busy: boolean }) {
@@ -64,19 +64,39 @@ export function SettingsView(p: Props) {
     window.addEventListener('insight:settings', on)
     return () => window.removeEventListener('insight:settings', on)
   }, [])
+  const idx = Math.max(0, shown.indexOf(sec))
+  const cur = p.datasets.find((d) => d.id === p.id) ?? null
+  const accent = ACCENTS.find((a) => a.id === p.prefs.accent) ?? ACCENTS[0]
   const needTable = <div className="card"><p className="muted" style={{ margin: 0 }}>Choose or upload a port data table first (Settings → Port data).</p></div>
   return (
     <div className="settings v2">
       <nav ref={rail} className="set-rail" role="tablist" aria-label="Settings sections">
-        <span className="set-rail-label">Settings</span>
-        {shown.map((x) => (
+        <span className="set-rail-label">Control panel</span>
+        {shown.map((x, i) => (
           <button key={x} role="tab" aria-selected={x === sec} className={x === sec ? 'on' : ''} onClick={() => setSec(x)}>
             <span className="set-ic"><Icon name={META[x].icon} size={17} /></span>
-            <span><b>{x}</b><small>{META[x].hint}</small></span>
+            <span className="set-rail-t"><b>{x}</b><small>{META[x].hint}</small></span>
+            <span className="st-n">{String(i + 1).padStart(2, '0')}</span>
           </button>))}
       </nav>
       <div className="set-body">
-      <header className="set-head"><span>Settings / {sec}</span></header>
+      <section className="st-hero">
+        <div className="st-top">
+          <span className="st-kicker">Settings · control panel</span>
+          <span className="st-stamp">{String(idx + 1).padStart(2, '0')} / {String(shown.length).padStart(2, '0')}</span>
+        </div>
+        <div className="st-title">
+          <span className="st-ic"><Icon name={META[sec].icon} size={22} /></span>
+          <div><h2>{sec}</h2><p>{META[sec].about}</p></div>
+        </div>
+        <div className="st-reads">
+          <div><span>Table in use</span><b title={cur?.name}>{cur?.name ?? 'none'}</b></div>
+          <div><span>Records</span><b>{cur ? cur.rows.toLocaleString() : '–'}</b></div>
+          <div><span>Storage</span><b>{p.db ? (p.db.dialect === 'postgresql' ? (p.db.host?.includes('supabase') ? 'Supabase' : 'PostgreSQL') : 'SQLite') : '…'}</b></div>
+          <div><span>Look</span><b>{p.prefs.mode === 'system' ? 'auto' : p.prefs.mode} · {accent.name.split(' ')[0].toLowerCase()}</b></div>
+          <div><span>Signed in</span><b>{p.me ? (p.me.role_label || p.me.role) : 'shared'}</b></div>
+        </div>
+      </section>
 
       {sec === 'Port data' && (
         <div className="card">
@@ -90,8 +110,12 @@ export function SettingsView(p: Props) {
             </label>
             {p.id && canEdit && <button className="ghost danger" onClick={p.onDelete}>Delete this table</button>}
           </div>
-          {p.detail && <p className="small muted" style={{ margin: 0 }}>Database table <code>{p.detail.table_name}</code> ·{' '}
-            {p.detail.rows.toLocaleString()} records · {p.detail.columns} columns · updated {ago(p.detail.updated)}</p>}
+          {p.detail && <div className="st-specs">
+            <div><span>Database table</span><code>{p.detail.table_name}</code></div>
+            <div><span>Records</span><b>{p.detail.rows.toLocaleString()}</b></div>
+            <div><span>Columns</span><b>{p.detail.columns}</b></div>
+            <div><span>Updated</span><b>{ago(p.detail.updated)}</b></div>
+          </div>}
           {canEdit ? <>
             <UploadDrop onFiles={p.onFiles} busy={p.busy} />
             <p className="small muted" style={{ margin: 0 }}>Not sure how to lay out the sheet?{' '}
@@ -160,8 +184,9 @@ export function SettingsView(p: Props) {
               </select>
             </label>
           </div>
-          <div className="settings-row">
-            <button onClick={() => {
+          <div className="st-danger">
+            <div><b>Reset this device</b><span>Clears KPI choices, filters, column roles and appearance saved in this browser. Your port data is not affected.</span></div>
+            <button className="ghost danger" onClick={() => {
               if (!confirm('Reset saved settings on this device (KPI choices, filters, column roles, appearance)? Your data is not affected.')) return
               Object.keys(localStorage).filter((k) => k.startsWith('insight:')).forEach((k) => localStorage.removeItem(k)); location.reload()
             }}>Reset settings on this device</button>
