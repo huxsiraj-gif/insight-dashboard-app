@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { Area, Bar, BarChart, ComposedChart, ReferenceLine, CartesianGrid, LabelList, Line, LineChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts'
-import { api, type Config, type PortKpi, type PortCalls, type PortResult, type PortSizes, type PortStructure } from '../api'
+import { api, cachedPort, type Config, type PortKpi, type PortCalls, type PortResult, type PortSizes, type PortStructure } from '../api'
 import { C, SERIES, fmt, pct, share } from '../format'
 import { ACTIVE_DOT, anim, axis, endDot, Fade, grad, lastIdx, Legend, LINE_CURSOR, Sparkline, Tip, yAxis } from './Charts'
 import { DataChecks, Turnaround, UnloadLoad } from './PortHandling'
@@ -62,11 +62,14 @@ function usePort(id: string, cfg: Config, ps: PortSettings) {
   const [r, setR] = useState<PortResult | null>(null)
   const [err, setErr] = useState<string | null>(null)
   useEffect(() => {
+    const body = { filters: cfg.filters, period: cfg.period, roles: ps.roles, berths: ps.berths, cleaning: cfg.cleaning }
+    const seen = cachedPort(id, body)   // last figures for this view: show them at once, then refresh
+    if (seen) setR(seen)
+    let live = true
     const t = setTimeout(() => {
-      api.port(id, { filters: cfg.filters, period: cfg.period, roles: ps.roles, berths: ps.berths, cleaning: cfg.cleaning })
-        .then((x) => { setR(x); setErr(null) }).catch((e: Error) => setErr(e.message))
-    }, 120)
-    return () => clearTimeout(t)
+      api.port(id, body).then((x) => { if (live) { setR(x); setErr(null) } }).catch((e: Error) => { if (live && !seen) setErr(e.message) })
+    }, seen ? 0 : 120)
+    return () => { live = false; clearTimeout(t) }
   }, [id, cfg.filters, cfg.period, cfg.cleaning, ps.roles, ps.berths])
   return { r, err }
 }

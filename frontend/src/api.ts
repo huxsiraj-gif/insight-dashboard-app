@@ -176,19 +176,49 @@ export interface User {
 export interface AuthStatus { required: boolean; authenticated: boolean; configured: boolean; accounts?: boolean; user?: User | null }
 const json = (method: string, body: unknown) => ({ method, headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) })
 
+// Port figures: requests made at the same moment (home, welcome window, page) share one call, and
+// the last answer for each request is kept on this device so a page can show it straight away
+// while fresh figures load.
+const portInflight = new Map<string, Promise<PortResult>>()
+const PORT_CACHE = 'insight:portcache'
+const portCacheKey = (id: string, body: PortRequest) => `${id}|${JSON.stringify(body)}`
+export function cachedPort(id: string, body: PortRequest): PortResult | null {
+  try {
+    const all = JSON.parse(localStorage.getItem(PORT_CACHE) ?? '[]') as [string, PortResult][]
+    return all.find(([k]) => k === portCacheKey(id, body))?.[1] ?? null
+  } catch { return null }
+}
+function keepPort(key: string, r: PortResult) {
+  try {
+    const all = (JSON.parse(localStorage.getItem(PORT_CACHE) ?? '[]') as [string, PortResult][]).filter(([k]) => k !== key)
+    all.unshift([key, r])
+    localStorage.setItem(PORT_CACHE, JSON.stringify(all.slice(0, 3)))
+  } catch { try { localStorage.removeItem(PORT_CACHE) } catch { /* storage full or blocked */ } }
+}
+
 export const api = {
-  port: (id: string, body: PortRequest) => post<PortResult>(`/api/datasets/${id}/port`, body),
+  port: (id: string, body: PortRequest) => {
+    const key = portCacheKey(id, body)
+    let p = portInflight.get(key)
+    if (!p) {
+      p = post<PortResult>(`/api/datasets/${id}/port`, body)
+        .then((r) => { keepPort(key, r); return r })
+        .finally(() => portInflight.delete(key))
+      portInflight.set(key, p)
+    }
+    return p
+  },
   health: () => req<Health>('/api/health'),
   about: () => req<About>('/api/about'),
   authStatus: (signal?: AbortSignal) => req<AuthStatus>('/api/auth/status', { signal }),
-  login: (username: string, password: string) => post<{ ok: boolean; user: User }>('/api/auth/login', { username, password }),
+  login: (username: string, password: string) => { try { localStorage.removeItem(PORT_CACHE) } catch { /* blocked */ } return post<{ ok: boolean; user: User }>('/api/auth/login', { username, password }) },
   changePassword: (current: string, next: string) => post<{ ok: boolean }>('/api/auth/password', { current, new: next }),
   users: () => req<User[]>('/api/users'),
   addUser: (u: { username: string; name: string; role: Role; password: string; locations?: string[] }) => post<User>('/api/users', u),
   updateUser: (id: string, changes: Partial<{ name: string; role: Role; active: boolean; password: string; locations: string[] }>) =>
     req<User>(`/api/users/${id}`, json('PATCH', changes)),
   deleteUser: (id: string) => req<{ ok: boolean }>(`/api/users/${id}`, { method: 'DELETE' }),
-  logout: () => post<{ ok: boolean }>('/api/auth/logout', {}),
+  logout: () => { try { localStorage.removeItem(PORT_CACHE) } catch { /* blocked */ } return post<{ ok: boolean }>('/api/auth/logout', {}) },
   list: () => req<Dataset[]>('/api/datasets'),
   get: (id: string) => req<DatasetDetail>(`/api/datasets/${id}`),
   database: () => req<{ dialect: string; database: string; host: string | null }>('/api/database'),

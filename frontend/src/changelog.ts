@@ -1,5 +1,8 @@
 // What's new, newest first. Shown in Settings → About.
 export const CHANGELOG: { version: string; date: string; items: string[] }[] = [
+  { version: '2.40.0', date: '2026-12-08', items: [
+    'Faster Port operations: the page now shows the figures it loaded last time straight away and refreshes them in the background, instead of empty boxes while the server works. When the home screen, the welcome window and a page ask for the same figures at once, they are worked out only once. The server loads your tables from the database as soon as it starts, and the keep-awake check that stops the free server going to sleep now runs reliably, so the “server is waking up” wait should be rare. Saved figures are cleared from the device when anyone signs in or out.',
+  ] },
   { version: '2.39.0', date: '2026-12-08', items: [
     'Our ports: the selected port card is rearranged and much more compact. A dark header strip carries the port code, kind and name; the photo is now a small framed picture (with the Photo / Aerial switch) beside the description instead of a full-width banner; key facts are a neat two-column table; services sit under their own label; and the “In your data” figures are an even row of tiles with the Open Port operations button below. On medium-width screens the port list and the card now stack, so neither gets squeezed.',
   ] },

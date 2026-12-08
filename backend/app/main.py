@@ -58,7 +58,10 @@ def _warm_up():
 
         from . import analytics
         analytics.forecast(np.linspace(10, 30, 36) + np.sin(np.arange(36)), 6, "month", "auto")
-        storage.list_datasets()
+        # Read the most recent tables from the database now, so the first page after a wake-up
+        # does not wait for that round trip to Supabase.
+        for d in storage.list_datasets()[:3]:
+            storage._load(d["id"], d["updated"])
     except Exception:  # noqa: BLE001 - warm-up is best effort
         pass
 
@@ -72,6 +75,7 @@ def _start_warm_up():
 # "updated" stamp changes with every import, so stale results are never served.
 _results: OrderedDict[str, object] = OrderedDict()
 _results_lock = threading.Lock()
+_inflight: dict[str, threading.Lock] = {}
 
 
 def _memo(kind: str, ds_id: str, body, fn):
@@ -85,11 +89,23 @@ def _memo(kind: str, ds_id: str, body, fn):
         if key in _results:
             _results.move_to_end(key)
             return _results[key]
-    value = fn()
-    with _results_lock:
-        _results[key] = value
-        while len(_results) > 64:
-            _results.popitem(last=False)
+        gate = _inflight.setdefault(key, threading.Lock())
+    # The same figures are often asked for several times at once (home, welcome window, page):
+    # work them out once and let the other requests wait for that answer.
+    with gate:
+        with _results_lock:
+            if key in _results:
+                _results.move_to_end(key)
+                return _results[key]
+        try:
+            value = fn()
+            with _results_lock:
+                _results[key] = value
+                while len(_results) > 64:
+                    _results.popitem(last=False)
+        finally:
+            with _results_lock:
+                _inflight.pop(key, None)
     return value
 
 
@@ -168,7 +184,7 @@ def _describe(meta: dict) -> dict:
             "preview": records(conv, 20), "duplicates": int(df.duplicated().sum())}
 
 
-APP_VERSION = "2.39.0"
+APP_VERSION = "2.40.0"
 STARTED = time.time()
 
 
