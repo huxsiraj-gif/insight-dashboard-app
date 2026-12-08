@@ -826,3 +826,82 @@ tbody tr:hover td { background: color-mix(in srgb, var(--accent) 7%, transparent
 .pnet-stop { grid-template-columns: 22px 72px 1fr auto; }
 .pnet-vol { width: 120px; }
 @media (max-width: 600px) { .pnet-stop { grid-template-columns: 22px 64px 1fr; } }
+
+/* ---- sign-in, harbour-control style (2.18.0) ---- */
+.auth { background: #050b17; grid-template-columns: 1.15fr 1fr; }
+.art { background: radial-gradient(90% 70% at 35% 45%, #0c2142 0%, #060e1d 65%, #050b17 100%); border-right: 1px solid rgb(120 160 220 / .1); }
+.art::after { display: none; }
+.art-grid { position: absolute; inset: 0; opacity: .6;
+  background-image: linear-gradient(rgb(120 160 220 / .06) 1px, transparent 1px), linear-gradient(90deg, rgb(120 160 220 / .06) 1px, transparent 1px);
+  background-size: 32px 32px; mask-image: radial-gradient(80% 70% at 45% 50%, #000 40%, transparent 100%); }
+.art-in { position: relative; height: 100%; display: grid; grid-template-columns: 1fr minmax(260px, 340px); grid-template-rows: auto auto 1fr auto;
+  column-gap: 32px; padding: 56px 56px 48px; align-content: center; }
+.art-kicker { grid-column: 1; display: inline-flex; align-items: center; gap: 10px; font: 600 11px/1 var(--mono); letter-spacing: .18em; color: #5eead4; }
+.art-kicker i { width: 8px; height: 8px; border-radius: 50%; background: #2dd4bf; box-shadow: 0 0 0 4px rgb(45 212 191 / .18), 0 0 12px #2dd4bf; animation: art-blink 2.4s ease-in-out infinite; }
+.art-head { grid-column: 1; margin: 22px 0 14px; font: 700 clamp(30px, 3.4vw, 46px)/1.08 Inter, system-ui, sans-serif; letter-spacing: -.035em; color: #f1f6ff; }
+.art-head em { font-style: normal; background: linear-gradient(90deg, #38bdf8, #2dd4bf); -webkit-background-clip: text; background-clip: text; color: transparent; }
+.art-lede { grid-column: 1; margin: 0; max-width: 420px; color: #8ea3c2; font-size: 15px; line-height: 1.55; }
+.art-scope { grid-column: 2; grid-row: 1 / span 4; align-self: center; }
+.art-svg { width: 100%; height: auto; overflow: visible; }
+.art-ring { fill: none; stroke: rgb(120 170 230 / .16); stroke-dasharray: 2 6; }
+.art-cross { stroke: rgb(120 170 230 / .1); }
+.art-sweep { transform-origin: 180px 200px; animation: art-spin 7s linear infinite; }
+.art-route { fill: none; stroke-width: 3; stroke-linecap: round; filter: drop-shadow(0 0 6px rgb(56 189 248 / .6));
+  stroke-dasharray: 520; stroke-dashoffset: 520; animation: art-draw 1.8s .3s ease-out forwards; }
+.art-node { fill: #0b1730; stroke: #38bdf8; stroke-width: 2.5; }
+.art-node.main { fill: #38bdf8; stroke: #e0f2fe; stroke-width: 2; }
+.art-halo { fill: rgb(56 189 248 / .18); transform-box: fill-box; transform-origin: center; animation: art-ping 2.8s ease-out infinite; animation-delay: inherit; }
+.art-stop { animation-delay: inherit; }
+.art-code { font: 700 13px var(--mono); fill: #e2e8f0; letter-spacing: .04em; }
+.art-name { font: 500 11px Inter, system-ui, sans-serif; fill: #7f95b5; }
+.art-readouts { grid-column: 1; align-self: end; display: grid; grid-template-columns: repeat(3, auto); justify-content: start; gap: 12px; margin-top: 40px; }
+.art-readouts div { padding: 12px 16px; border-radius: 12px; background: rgb(255 255 255 / .03); border: 1px solid rgb(120 160 220 / .14); min-width: 110px; }
+.art-readouts b { display: block; font: 700 22px/1.1 var(--mono); color: #f1f6ff; letter-spacing: -.03em; }
+.art-readouts span { font: 600 10px/1.6 var(--mono); letter-spacing: .1em; text-transform: uppercase; color: #6b80a3; }
+@keyframes art-spin { to { transform: rotate(360deg); } }
+@keyframes art-draw { to { stroke-dashoffset: 0; } }
+@keyframes art-ping { 0% { transform: scale(.5); opacity: .9; } 100% { transform: scale(1.9); opacity: 0; } }
+@keyframes art-blink { 50% { opacity: .45; } }
+
+.auth-side { background: radial-gradient(70% 60% at 50% 40%, rgb(37 99 235 / .10), transparent 70%), #050b17; }
+.auth-side::before { display: none; }
+.auth-card { width: min(420px, 100%); padding: 34px 32px 28px; border-radius: 22px; gap: 8px;
+  background: linear-gradient(180deg, rgb(19 33 60 / .75), rgb(10 19 37 / .75)); border: 1px solid rgb(120 160 220 / .16);
+  box-shadow: 0 40px 80px -30px rgb(0 0 0 / .7), inset 0 1px 0 rgb(255 255 255 / .05); backdrop-filter: blur(14px); overflow: hidden; }
+.auth-card::before { content: ''; position: absolute; inset: 0 0 auto 0; height: 3px; background: linear-gradient(90deg, #38bdf8, #2dd4bf 60%, transparent); }
+.auth-logo { width: 64px; height: 64px; border-radius: 16px; box-shadow: 0 0 0 6px rgb(56 189 248 / .08), 0 12px 30px -10px rgb(56 189 248 / .6); }
+.auth-brand { margin: 10px 0 14px; }
+.auth-brand b { font: 700 22px Inter, system-ui, sans-serif; letter-spacing: -.02em; }
+.auth-brand span { font: 600 10.5px var(--mono); letter-spacing: .16em; text-transform: uppercase; color: #6b80a3; }
+.auth-kicker { align-self: center; display: inline-flex; align-items: center; gap: 8px; font: 600 10.5px var(--mono); letter-spacing: .16em; text-transform: uppercase;
+  color: #94a3b8; padding: 5px 10px; border-radius: 999px; border: 1px solid rgb(120 160 220 / .18); background: rgb(255 255 255 / .03); }
+.auth-kicker i { width: 6px; height: 6px; border-radius: 50%; background: #22c55e; box-shadow: 0 0 8px #22c55e; }
+.auth-card h1 { font-size: 26px; letter-spacing: -.02em; margin: 10px 0 8px; }
+.auth-card label { font: 600 10.5px var(--mono); letter-spacing: .1em; text-transform: uppercase; color: #8ea3c2; margin-top: 6px; }
+.auth-card input { background: rgb(2 8 20 / .55); border: 1px solid rgb(120 160 220 / .2); padding: 12px 14px; border-radius: 12px; font-size: 15px; transition: border-color .15s, box-shadow .15s; }
+.auth-card input:focus { outline: none; border-color: #38bdf8; box-shadow: 0 0 0 4px rgb(56 189 248 / .15); }
+.auth-btn { display: flex; align-items: center; justify-content: center; gap: 10px; margin-top: 14px; padding: 14px; border-radius: 12px; color: #fff;
+  background: linear-gradient(135deg, #2563eb, #0ea5e9 60%, #14b8a6); box-shadow: 0 14px 30px -12px rgb(14 165 233 / .8), inset 0 1px 0 rgb(255 255 255 / .2);
+  transition: transform .15s, filter .15s; }
+.auth-btn:hover:not(:disabled) { background: linear-gradient(135deg, #2563eb, #0ea5e9 60%, #14b8a6); filter: brightness(1.1); transform: translateY(-1px); }
+.auth-btn .icon { margin: 0; transition: transform .15s; }
+.auth-btn:hover:not(:disabled) .icon { transform: translateX(3px); }
+.auth-help { font-size: 12.5px; color: #7f95b5; }
+.auth-foot { font: 600 10.5px var(--mono); letter-spacing: .12em; text-transform: uppercase; color: #5d7194; }
+@media (max-width: 1100px) { .art-in { grid-template-columns: 1fr; padding: 48px 40px; } .art-scope { grid-column: 1; grid-row: auto; width: min(300px, 80%); justify-self: center; margin-top: 24px; } }
+@media (max-width: 860px) { .art { opacity: .3; } .art-head, .art-lede, .art-kicker, .art-readouts { display: none; }
+  .auth-side { background: radial-gradient(90% 70% at 50% 40%, rgb(19 49 90 / .7), rgb(5 11 23 / .92)); } .auth-card { padding: 28px 22px; } }
+@media (prefers-reduced-motion: reduce) { .art-sweep, .art-halo, .art-kicker i { animation: none; } .art-route { animation: none; stroke-dashoffset: 0; } }
+.art-in { grid-template-columns: 1fr minmax(240px, 300px); grid-template-rows: auto auto auto 1fr; align-content: center; row-gap: 0; }
+.art-kicker, .art-head, .art-lede { grid-column: 1 / -1; }
+.art-head { max-width: 640px; }
+.art-scope { grid-column: 2; grid-row: 4; align-self: end; margin-top: 24px; }
+.art-readouts { grid-column: 1; grid-row: 4; align-self: end; }
+.art-ring { stroke: rgb(120 170 230 / .3); }
+.art-cross { stroke: rgb(120 170 230 / .16); }
+@media (max-width: 1100px) { .art-scope { grid-column: 1; grid-row: auto; } .art-readouts { grid-row: auto; } }
+@media (max-width: 860px) { .auth { grid-template-columns: 1fr; } .art-scope { display: none; } }
+.art-in { grid-template-columns: 1fr; grid-template-rows: auto auto auto 1fr auto; height: 100vh; min-height: 640px; }
+.art-scope { grid-column: 1; grid-row: 4; justify-self: center; align-self: center; width: min(400px, 72%, 46vh); margin: 18px 0; }
+.art-readouts { grid-column: 1; grid-row: 5; margin-top: 0; }
+@media (max-width: 1100px) { .art-in { padding: 40px 36px; } }

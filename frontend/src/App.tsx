@@ -124,6 +124,7 @@ function Login({ accounts, onDone }: { accounts: boolean; onDone: () => void }) 
       <form className="auth-card" onSubmit={submit}>
         <div className="auth-logo"><img src="/favicon.svg" alt="" width={44} height={44} /></div>
         <div className="auth-brand"><b>MPL Port Insights</b><span>Maldives Ports Limited</span></div>
+        <span className="auth-kicker"><i />Secure access</span>
         <h1>Sign in</h1>
         {accounts && <>
           <label className="small" htmlFor="user">Username</label>
@@ -134,11 +135,11 @@ function Login({ accounts, onDone }: { accounts: boolean; onDone: () => void }) 
         {!accounts && <p className="auth-help" style={{ margin: 0 }}>No user accounts yet. An administrator signs in with the shared
           password, then adds people in Settings → Users.</p>}
         {err && <div className="error">{err}</div>}
-        <button className="auth-btn" type="submit" disabled={busy || !pw || (accounts && !user.trim())}>{busy ? 'Signing in…' : 'Sign in'}</button>
+        <button className="auth-btn" type="submit" disabled={busy || !pw || (accounts && !user.trim())}><span>{busy ? 'Signing in…' : 'Sign in'}</span><Icon name="arrow" size={18} /></button>
         {accounts && <p className="auth-help">Forgotten your password? Ask an administrator to reset it in Settings → Users.</p>}
       </form>
       <footer className="auth-foot"><img src="/favicon.svg" alt="" width={22} height={22} />
-        <span>Port operations statistics · Maldives Ports Limited<br />For internal use only</span></footer>
+        <span>Maldives Ports Limited · internal use only</span></footer>
       </div>
     </div>
   )
