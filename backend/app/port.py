@@ -384,6 +384,7 @@ def analyze(ds_id: str, filters: dict[str, list[str]], period: str, roles_in: di
                               "export": A.fnum(float(_sum(df, exp).sum()))})
 
     result = {
+        "sizes": _sizes(df, f, roles, period, periods),
         "structure": _structure_summary(f, breakdowns),
         "roles": {k: v for k, v in roles.items()}, "detected": detected, "berths": berths,
         "role_options": _role_options(types, df),
@@ -393,6 +394,46 @@ def analyze(ds_id: str, filters: dict[str, list[str]], period: str, roles_in: di
     result["insights"] = insights(result, period)
     result["notes"] = _notes(roles, berths, berths_in) + _coverage(f)
     return result
+
+
+SIZE_NAME = re.compile(r"\b(20|40|45)\s*(?:ft|feet|')?(?:\b|(?=\s))", re.I)
+
+
+def _sizes(df: pd.DataFrame, f: pd.DataFrame, roles: dict, period: str, periods: list) -> dict | None:
+    """Container counts by size (20ft / 40ft / 45ft), unloaded and loaded, from box columns named by size."""
+    cols: dict[tuple[str, str], list[str]] = {}
+    for c in roles.get("boxes") or []:
+        m = SIZE_NAME.search(_words(c))
+        if not m:
+            continue
+        w = _words(c)
+        d = "unload" if IMPORT_NAME.search(w) else "load" if EXPORT_NAME.search(w) else "total"
+        cols.setdefault((m.group(1) + "ft", d), []).append(c)
+    if len({size for size, _ in cols}) < 2:
+        return None
+    sizes = sorted({size for size, _ in cols})
+    dirs = [d for d in ("unload", "load", "total") if any(k[1] == d for k in cols)]
+    vals = {k: _sum(df, v) for k, v in cols.items()}
+    rows = []
+    for size in sizes:
+        row: dict = {"size": size}
+        for d in dirs:
+            v = vals.get((size, d))
+            row[d] = A.fnum(float(v.sum())) if v is not None else None
+        row["boxes"] = A.fnum(sum(row[d] or 0 for d in dirs))
+        rows.append(row)
+    total = sum(r["boxes"] or 0 for r in rows) or None
+    for r in rows:
+        r["share"] = A.fnum(r["boxes"] / total) if total else None
+    series: dict[str, list] = {}
+    if periods and f["when"].notna().any():
+        dated = f["when"].notna()
+        pr = f.loc[dated, "when"].dt.to_period(periods[0].freq)
+        for size in sizes:
+            per_size = sum((v.fillna(0) for (sz, _), v in vals.items() if sz == size), pd.Series(0.0, index=f.index))
+            g = per_size[dated].groupby(pr).sum()
+            series[size] = [A.fnum(float(g.get(p, 0.0))) if p in g.index else None for p in periods]
+    return {"rows": rows, "dirs": dirs, "series": series, "total": A.fnum(total) if total else None}
 
 
 def _role_options(types: dict, df: pd.DataFrame) -> dict:
@@ -567,6 +608,26 @@ def _classes(r: dict, k: dict, add, trend) -> None:
     trend("teu_per_call", "TEU per container call")
 
 
+def _size_insight(r: dict, period: str, add) -> None:
+    z = r.get("sizes")
+    if not z or not z.get("total"):
+        return
+    add("info", "Containers by size: " + ", ".join(f"{x['size']} " + ("under 1%" if 0 < x["share"] < 0.005 else f"{x['share']:.0%}")
+                                       for x in z["rows"] if x.get("share") is not None)
+        + f" of {z['total']:,.0f} boxes.")
+    s40 = z["series"].get("40ft")
+    if not s40:
+        return
+    tot = [sum(z["series"][k][i] or 0 for k in z["series"]) for i in range(len(s40))]
+    share = [(s40[i] or 0) / tot[i] if tot[i] else None for i in range(len(s40))]
+    step = 12 if period == "month" else 4 if period == "quarter" else 52 if period == "week" else 1 if period == "year" else None
+    if step and len(share) > step and share[-1] is not None and share[-1 - step] is not None:
+        a, b = share[-1 - step], share[-1]
+        if abs(b - a) >= 0.03:
+            add("info", f"40ft boxes were {b:.0%} of containers in {r['labels'][-1]}, against {a:.0%} a year earlier: "
+                + ("more cargo is moving in 40ft boxes." if b > a else "more cargo is moving in 20ft boxes."))
+
+
 def insights(r: dict, period: str) -> list[dict]:
     out: list[dict] = []
     k = {x["key"]: x for x in r["kpis"]}
@@ -638,6 +699,7 @@ def insights(r: dict, period: str) -> list[dict]:
             slow = max((x for x in pb["rows"] if x.get("turn_h") is not None), key=lambda x: x["turn_h"], default=None)
             if slow:
                 add("info", f"Longest average turnaround by {pb['label'].lower()}: {slow['name']} ({_h(slow['turn_h'])}).")
+    _size_insight(r, period, add)
     for s in r["split"]:
         tot = (s["import"] or 0) + (s["export"] or 0)
         if tot:

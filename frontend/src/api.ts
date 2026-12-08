@@ -115,9 +115,13 @@ export interface PortRoleOption { label: string; kind: string; multi: boolean; c
 export interface PortResult {
   roles: Record<string, string | string[]>; detected: Record<string, string | string[]>; berths: number | null
   role_options: Record<string, PortRoleOption>; kpis: PortKpi[]; labels: string[]; series: Record<string, (number | null)[]>
-  breakdowns: PortBreakdown[]; split: { measure: string; import: number | null; export: number | null }[]
+  breakdowns: PortBreakdown[]; sizes?: PortSizes | null; split: { measure: string; import: number | null; export: number | null }[]
   rows: number; per_call: boolean; insights: Insight[]; notes: string[]
   structure: PortStructure | null
+}
+export interface PortSizes {
+  rows: { size: string; unload?: number | null; load?: number | null; total?: number | null; boxes: number | null; share: number | null }[]
+  dirs: ('unload' | 'load' | 'total')[]; series: Record<string, (number | null)[]>; total: number | null
 }
 export interface PortGroup {
   kind: string; value: number | null; ports: string[]; transit: number | null; direct: number | null

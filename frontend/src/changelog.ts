@@ -1,5 +1,9 @@
 // What's new, newest first. Shown in Settings → About.
 export const CHANGELOG: { version: string; date: string; items: string[] }[] = [
+  { version: '2.5.0', date: '2026-12-08', items: [
+    'New “Containers by size” card on Port operations: 20ft, 40ft and 45ft boxes, unloaded and loaded, their share of all boxes, and the size mix by period.',
+    'Port insights say what share of boxes each size makes up, and when the 40ft share has moved against a year earlier.',
+  ] },
   { version: '2.4.2', date: '2026-12-08', items: [
     'A vessel with fewer than 10 TEU is now counted as non-container: non-container vessels carry freight tonnes and may carry a few boxes. Container vessels are those with 10 TEU or more.',
   ] },

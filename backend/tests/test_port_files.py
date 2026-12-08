@@ -98,6 +98,9 @@ def test_voyage_file_with_underscored_columns():
     assert k["turn_cont_h"]["value"] == 120 and k["turn_noncont_h"]["value"] == 60
     text = " ".join(i["text"] for i in r["insights"])
     assert "Container vessels: 1 calls, 960 TEU" in text and "Non-container vessels: 1 calls, 450 freight tonnes" in text
+    z = {x["size"]: x for x in r["sizes"]["rows"]}
+    assert z["20ft"]["unload"] == 300 and z["20ft"]["load"] == 280 and z["40ft"]["unload"] == 100 and z["40ft"]["load"] == 90
+    assert r["sizes"]["series"]["20ft"] == [580] and "Containers by size: 20ft 75%, 40ft 25%" in text
     assert r["roles"]["agent"] == "agent_name"
     assert [x["name"] for x in next(b for b in r["breakdowns"] if b["by"] == "agent")["rows"]] == ["MSSC", "Lily Shipping"]
 

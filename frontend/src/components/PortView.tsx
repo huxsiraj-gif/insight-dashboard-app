@@ -1,8 +1,8 @@
 import { useEffect, useState } from 'react'
 import { Bar, BarChart, CartesianGrid, Line, LineChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts'
-import { api, type Config, type PortKpi, type PortResult, type PortStructure } from '../api'
-import { C, fmt, pct, share } from '../format'
-import { Sparkline, Tip, axis, yAxis } from './Charts'
+import { api, type Config, type PortKpi, type PortResult, type PortSizes, type PortStructure } from '../api'
+import { C, SERIES, fmt, pct, share } from '../format'
+import { Legend, Sparkline, Tip, axis, yAxis } from './Charts'
 
 type Roles = Record<string, string | string[] | null>
 
@@ -119,6 +119,8 @@ export function PortView({ id, cfg, ps, openSettings }: { id: string; cfg: Confi
           </ResponsiveContainer>
         </div>
       )}
+
+      {r.sizes && <Sizes z={r.sizes} labels={r.labels} period={cfg.period} />}
 
       {r.structure && <Structure s={r.structure} />}
 
@@ -265,5 +267,38 @@ export function RolesEditor({ id, cfg, ps, set }: { id: string; cfg: Config; ps:
           </div>
         )}
       </div>
+  )
+}
+
+const DIR_LABEL: Record<string, string> = { unload: 'Unloaded', load: 'Loaded', total: 'Boxes' }
+
+/** Containers by size (20ft / 40ft / 45ft): counts unloaded and loaded, and the mix over time. */
+function Sizes({ z, labels, period }: { z: PortSizes; labels: string[]; period: string }) {
+  const sizes = z.rows.map((r) => r.size)
+  const data = labels.map((label, i) => ({ label, ...Object.fromEntries(sizes.map((s) => [s, z.series[s]?.[i] ?? null])) }))
+  const dirs = z.dirs.filter((d) => d !== 'total' || z.dirs.length === 1)
+  return (
+    <div className="card">
+      <header><h2>Containers by size</h2><span className="muted small">{fmt(z.total, false)} boxes</span></header>
+      {data.length > 1 && (<>
+        <Legend items={sizes.map((s, i) => [s, SERIES[i % SERIES.length]])} />
+        <ResponsiveContainer width="100%" height={260}>
+          <BarChart data={data} margin={{ top: 8, right: 8, bottom: 0, left: 0 }}>
+            <CartesianGrid vertical={false} stroke={C.grid} />
+            <XAxis dataKey="label" {...axis} minTickGap={16} />
+            <YAxis {...yAxis} />
+            <Tooltip content={<Tip format={(v) => `${fmt(v, false)} boxes`} />} cursor={{ fill: 'var(--panel-2)' }} />
+            {sizes.map((s, i) => <Bar key={s} dataKey={s} name={s} stackId="size" fill={SERIES[i % SERIES.length]} isAnimationActive={false} />)}
+          </BarChart>
+        </ResponsiveContainer>
+        <p className="small muted">Boxes of each size by {period}, unloaded and loaded together.</p>
+      </>)}
+      <table>
+        <thead><tr><th>Size</th>{dirs.map((d) => <th key={d}>{DIR_LABEL[d]}</th>)}{dirs.length > 1 && <th>Total</th>}<th>Share of boxes</th></tr></thead>
+        <tbody>{z.rows.map((r) => (
+          <tr key={r.size}><td>{r.size}</td>{dirs.map((d) => <td key={d}>{fmt(r[d] ?? null, false)}</td>)}
+            {dirs.length > 1 && <td>{fmt(r.boxes, false)}</td>}<td>{r.share == null ? '–' : r.share > 0 && r.share < 0.01 ? '<1%' : share(r.share)}</td></tr>))}</tbody>
+      </table>
+    </div>
   )
 }
