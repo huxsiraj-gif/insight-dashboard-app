@@ -19,6 +19,8 @@ const P: Record<string, string> = {
   logout: 'M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4 M16 17l5-5-5-5 M21 12H9',
   user: 'M20 21a8 8 0 0 0-16 0 M12 13a5 5 0 1 0 0-10 5 5 0 0 0 0 10z',
   menu: 'M4 6h16 M4 12h16 M4 18h16',
+  home: 'M3 11l9-8 9 8 M5 10v10h5v-6h4v6h5V10',
+  arrow: 'M5 12h14 M13 6l6 6-6 6',
 }
 
 export function Icon({ name, size = 18 }: { name: string; size?: number }) {

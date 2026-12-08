@@ -12,6 +12,9 @@ import { HelpView } from './components/Help'
 import { StatusBanners, Toaster } from './components/Feedback'
 import { TABS, TABS_FOR_KEYS, type Tab } from './pages'
 import { ACCENTS, ago, resolvedMode, toast, usePrefs, type Prefs } from './prefs'
+import { LoginArt } from './components/LoginArt'
+import { Home, Welcome, type WelcomeChip } from './components/Home'
+import { fmt } from './format'
 
 const ICONS: Record<Tab, string> = {
   'Port operations': 'ship', 'Our ports': 'anchor', 'Traffic & throughput': 'bars', 'Traffic forecast': 'trend', 'Performance targets': 'target',
@@ -86,27 +89,56 @@ function Login({ accounts, onDone }: { accounts: boolean; onDone: () => void }) 
   const [pw, setPw] = useState('')
   const [err, setErr] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
+  const [ok, setOk] = useState(false)
   const submit = async (e: React.FormEvent) => {
     e.preventDefault(); setBusy(true); setErr(null)
-    try { await api.login(user, pw); if (accounts) localStorage.setItem('insight:username', user.trim().toLowerCase()); onDone() } catch (x) { setErr((x as Error).message) } finally { setBusy(false) }
+    try {
+      await api.login(user, pw); if (accounts) localStorage.setItem('insight:username', user.trim().toLowerCase())
+      setOk(true); setTimeout(onDone, window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 500 : 1600)
+    } catch (x) { setErr((x as Error).message) } finally { setBusy(false) }
   }
+  if (ok) return (
+    <div className="auth-ok" role="status">
+      <svg className="ok-art" viewBox="0 0 220 180" aria-hidden="true">
+        <g className="ok-streaks">
+          <rect x="18" y="62" width="120" height="22" rx="11" /><rect x="40" y="98" width="96" height="22" rx="11" />
+          <rect x="84" y="128" width="112" height="22" rx="11" /><rect x="150" y="40" width="38" height="22" rx="11" />
+          <rect x="128" y="80" width="40" height="18" rx="9" />
+        </g>
+        <g className="ok-spark">
+          <circle cx="62" cy="40" r="4" /><circle cx="22" cy="118" r="2.5" /><circle cx="58" cy="160" r="4.5" />
+          <circle cx="160" cy="164" r="2.5" /><circle cx="196" cy="112" r="3" />
+          <path d="M176 22v10M171 27h10M18 92v8M14 96h8M170 136v8M166 140h8" />
+        </g>
+        <g className="ok-badge"><circle cx="110" cy="92" r="40" /><path className="ok-tick" d="M92 93l12 12 24-26" /></g>
+      </svg>
+      <b>Access verified</b>
+      <span>Opening the dashboard…</span>
+    </div>
+  )
   return (
-    <div className="login photo-bg">
-      <form className="login-card" onSubmit={submit}>
-        <img src="/favicon.svg" alt="" width={44} height={44} />
-        <h1>MPL Port Insights</h1>
-        <p className="muted small">Maldives Ports Limited · port operations statistics. Sign in to continue.</p>
+    <div className="auth">
+      <LoginArt />
+      <div className="auth-side">
+      <form className="auth-card" onSubmit={submit}>
+        <div className="auth-logo"><img src="/favicon.svg" alt="" width={44} height={44} /></div>
+        <div className="auth-brand"><b>MPL Port Insights</b><span>Maldives Ports Limited</span></div>
+        <h1>Sign in</h1>
         {accounts && <>
           <label className="small" htmlFor="user">Username</label>
           <input id="user" autoFocus={!user} autoComplete="username" autoCapitalize="none" value={user} onChange={(e) => setUser(e.target.value)} />
         </>}
         <label className="small" htmlFor="pw">{accounts ? 'Password' : 'Shared password'}</label>
         <input id="pw" type="password" autoFocus={!accounts || !!user} autoComplete="current-password" value={pw} onChange={(e) => setPw(e.target.value)} />
-        {!accounts && <p className="small muted" style={{ margin: 0 }}>No user accounts yet. An administrator signs in with the shared
+        {!accounts && <p className="auth-help" style={{ margin: 0 }}>No user accounts yet. An administrator signs in with the shared
           password, then adds people in Settings → Users.</p>}
         {err && <div className="error">{err}</div>}
-        <button className="primary" type="submit" disabled={busy || !pw || (accounts && !user.trim())}>{busy ? 'Signing in…' : 'Sign in'}</button>
+        <button className="auth-btn" type="submit" disabled={busy || !pw || (accounts && !user.trim())}>{busy ? 'Signing in…' : 'Sign in'}</button>
+        {accounts && <p className="auth-help">Forgotten your password? Ask an administrator to reset it in Settings → Users.</p>}
       </form>
+      <footer className="auth-foot"><img src="/favicon.svg" alt="" width={22} height={22} />
+        <span>Port operations statistics · Maldives Ports Limited<br />For internal use only</span></footer>
+      </div>
     </div>
   )
 }
@@ -128,6 +160,14 @@ function Dashboard({ canLogout, onLogout, me, onSignedOut }: { canLogout: boolea
   const [busy, setBusy] = useState(false)
   const [tick, setTick] = useState(0)
   const [navOpen, setNavOpen] = useState(false)
+  const [home, setHome] = useState(() => sessionStorage.getItem('insight:home') !== 'seen')
+  useEffect(() => { if (!home) sessionStorage.setItem('insight:home', 'seen') }, [home])
+  const [welcome, setWelcome] = useState(false)
+  const [chips, setChips] = useState<WelcomeChip[]>([])
+  const leftHome = useCallback(() => {
+    if (localStorage.getItem('insight:welcome') === 'off' || sessionStorage.getItem('insight:welcome')) return
+    sessionStorage.setItem('insight:welcome', 'shown'); setWelcome(true)
+  }, [])
 
   useEffect(() => { localStorage.setItem('insight:tab', TABS.includes(tab) ? tab : 'Port operations') }, [tab])
   // with exactly one table, use it without asking
@@ -149,6 +189,22 @@ function Dashboard({ canLogout, onLogout, me, onSignedOut }: { canLogout: boolea
   }, [id]) // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => { if (id && cfg) localStorage.setItem(cfgKey(id), JSON.stringify(cfg)) }, [id, cfg])
   useEffect(() => { if (id && ps) localStorage.setItem(portKey(id), JSON.stringify(ps)) }, [id, ps])
+  // live figures for the welcome window: the latest period of the open table
+  useEffect(() => {
+    if (!welcome || !id || !cfg || !ps) return
+    api.port(id, { filters: cfg.filters, period: 'month', roles: ps.roles, berths: ps.berths, cleaning: cfg.cleaning }).then((r) => {
+      const k = Object.fromEntries(r.kpis.map((x) => [x.key, x]))
+      const out: WelcomeChip[] = []
+      const last = k.calls?.last_label
+      if (k.calls?.last != null) out.push({ icon: 'ship', hue: '#2f80ed', text: `${fmt(k.calls.last, false)} vessel calls · ${last}` })
+      const ip = r.calls?.in_port?.Container
+      const v = ip?.filter((x) => x != null).slice(-1)[0]
+      if (v != null) out.push({ icon: 'anchor', hue: '#10b981', text: `${fmt(v)} container vessels in port a day` })
+      if (k.teu?.last != null) out.push({ icon: 'bars', hue: '#f59e0b', text: `${fmt(k.teu.last, false)} TEU · ${k.teu.last_label}` })
+      if (k.turn_cont_h?.last != null) out.push({ icon: 'trend', hue: '#8b5cf6', text: `${(k.turn_cont_h.last / 24).toFixed(1)} days median port time` })
+      setChips(out)
+    }).catch(() => {})
+  }, [welcome, id, cfg, ps])
 
   // general analysis: only when a page needs it, and only once per settings change
   const key = id && cfg ? `${id}|${tick}|${JSON.stringify(cfg)}` : ''
@@ -162,7 +218,7 @@ function Dashboard({ canLogout, onLogout, me, onSignedOut }: { canLogout: boolea
     return () => { clearTimeout(t); setBusy(false) }
   }, [id, cfg, tab, key, aKey])
 
-  const go = useCallback((t: Tab) => { setTab(t); setNavOpen(false); window.scrollTo(0, 0) }, [])
+  const go = useCallback((t: Tab) => { setTab(t); setHome((h) => { if (h) leftHome(); return false }); setNavOpen(false); window.scrollTo(0, 0) }, [leftHome])
 
   // keyboard shortcuts: 1–9 pages, "," settings, "?" help, "d" light/dark
   useEffect(() => {
@@ -206,9 +262,14 @@ function Dashboard({ canLogout, onLogout, me, onSignedOut }: { canLogout: boolea
   const dataPage = tab !== 'Settings' && tab !== 'Help' && tab !== 'Our ports'
   const loading = datasets === null
 
+  const signOut = () => { if (confirm('Sign out of MPL Port Insights?')) { toast('Signed out', 'info'); sessionStorage.removeItem('insight:home'); onLogout() } }
+  if (home) return (<><Toaster /><Home name={me && canLogout && !me.shared ? me.name : null} go={go} onLogout={canLogout ? signOut : null}
+    role={me && canLogout ? (me.shared ? 'Shared password' : me.role_label) : null} /></>)
+
   return (
     <div className="shell">
       <Toaster />
+      {welcome && <Welcome chips={chips} onClose={(forever) => { setWelcome(false); if (forever) localStorage.setItem('insight:welcome', 'off') }} />}
       {pending && <ImportDialog preview={pending} datasets={datasets ?? []} onClose={() => setPending(null)} onDone={imported} />}
       <nav className={`nav ${navOpen ? 'open' : ''}`}>
         <div className="brand">
@@ -226,7 +287,7 @@ function Dashboard({ canLogout, onLogout, me, onSignedOut }: { canLogout: boolea
               <b>{me && canLogout ? me.name : 'Open access'}</b>
               <span>{me && canLogout ? (me.shared ? 'Shared password' : me.role_label + (me.role === 'viewer' && me.locations?.length ? ` · ${me.locations.length === 1 ? me.locations[0] : `${me.locations.length} locations`}` : '')) : 'No password set'}</span></button>
             {canLogout
-              ? <button className="ghost signout" title="Sign out" aria-label="Sign out" onClick={() => { if (confirm('Sign out of MPL Port Insights?')) { toast('Signed out', 'info'); onLogout() } }}>
+              ? <button className="ghost signout" title="Sign out" aria-label="Sign out" onClick={signOut}>
                   <Icon name="logout" size={16} /></button>
               : <span className="small muted" title="Set APP_PASSWORD on the server to require sign-in">—</span>}
           </div>
@@ -244,6 +305,7 @@ function Dashboard({ canLogout, onLogout, me, onSignedOut }: { canLogout: boolea
           </div>
         </div>
         <div className="nav-items">
+          <button onClick={() => { setHome(true); setNavOpen(false) }}><Icon name="home" />Home</button>
           {TABS.filter((t) => t !== 'Settings' && t !== 'Help').map((t) => (
             <button key={t} className={t === tab ? 'on' : ''} onClick={() => go(t)}><Icon name={ICONS[t]} />{t}</button>))}
           <span className="nav-spacer" />

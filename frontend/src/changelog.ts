@@ -1,5 +1,10 @@
 // What's new, newest first. Shown in Settings → About.
 export const CHANGELOG: { version: string; date: string; items: string[] }[] = [
+  { version: '2.10.0', date: '2026-12-08', items: [
+    'New sign-in page: a dark panel with the logo beside a slowly drifting wall of port charts. On phones the charts fade behind the form.',
+    'After signing in, a short “Access verified” animation, then a new Home screen: a greeting and a tile for each section. Home is in the menu too.',
+    'A Welcome window the first time you open a section in a session, with the latest figures and a quick start. Tick “Don’t show this again” to turn it off.',
+  ] },
   { version: '2.9.0', date: '2026-12-08', items: [
     'Port operations is split into tabs: Overview, Unload & load, Turnaround, Container sizes, Call patterns, By agent, port & more, and Data checks. Each tab opens with its key points, and the app remembers the last tab you used.',
     'Unload & load: unloaded and loaded TEU on container vessels by period, per call and biggest call, loaded as a share of unloaded, and freight tonnes on non-container vessels with the median and biggest call.',

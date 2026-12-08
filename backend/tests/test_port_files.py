@@ -177,6 +177,7 @@ def test_handling_and_turnaround():
     t = h["teu"][0]
     assert (t["calls"], t["unload"], t["load"], t["unload_per_call"], t["unload_max"]) == (2, 1800, 1000, 900, 1200)
     assert abs(t["load_pct"] - 1000 / 1800) < 0.001
+    assert h["monthly"] == [{"year": 2026, "month": 5, "calls": 2, "unload": 1800, "load": 1000}]
     assert h["tonnes"][0]["tonnes"] == 650 and h["tonnes"][0]["calls"] == 2
     assert h["turn"][0]["Container"]["median"] == 180   # 120 h and 240 h
     assert abs(h["teu_per_hour"][0]["value"] - (1000 / 120 + 1800 / 240) / 2) < 0.01

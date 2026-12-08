@@ -512,6 +512,15 @@ def _handling(df: pd.DataFrame, f: pd.DataFrame, roles: dict, periods: list, per
                          "unload_median": _q(uu, 0.5), "load_median": _q(ll, 0.5),
                          "unload_max": A.fnum(float(uu.max())), "load_max": A.fnum(float(ll.max()))})
     out["teu"] = rows
+    # calendar months, whatever period is chosen: for the year-by-year monthly charts
+    monthly = []
+    if imp and exp and cont.any():
+        pm = f["when"].dt.to_period("M")
+        for p in sorted(pm[cont].dropna().unique()):
+            m = cont & (pm == p)
+            monthly.append({"year": int(p.year), "month": int(p.month), "calls": int(m.sum()),
+                            "unload": A.fnum(float(u[m].sum())), "load": A.fnum(float(l[m].sum()))})
+    out["monthly"] = monthly
     rows = []
     if "tonnes" in f and nonc.any():
         for p, lab in zip(periods, labels):
