@@ -1,5 +1,8 @@
 // What's new, newest first. Shown in Settings → About.
 export const CHANGELOG: { version: string; date: string; items: string[] }[] = [
+  { version: '2.21.0', date: '2026-12-08', items: [
+    'The Welcome window is restyled as a console briefing: numbered feature modules, the latest figures as readouts, quick-start keyboard shortcuts (Ctrl K, 1–9, Ctrl B, ?), a switch for “Don’t show this again” and a gradient Get started button.',
+  ] },
   { version: '2.20.0', date: '2026-12-08', items: [
     'A new Home screen in the console style: a clock and date, a greeting, live readouts for the latest month of your data (vessel calls, TEU, cargo tonnes and container port time, each with its change on the month before), and numbered modules for each section that light up in their own colour. Press 1–9 to jump, or Ctrl K to search.',
   ] },

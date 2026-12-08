@@ -102,30 +102,41 @@ export function Welcome({ chips, onClose }: { chips: WelcomeChip[]; onClose: (fo
   }, [never, onClose])
   return (
     <div className="modal-bg welcome-bg" onClick={(e) => e.target === e.currentTarget && onClose(never)}>
-      <div className="welcome" role="dialog" aria-modal="true" aria-labelledby="welcome-title">
+      <div className="welcome v2" role="dialog" aria-modal="true" aria-labelledby="welcome-title">
+        <div className="wl-grid" aria-hidden="true" />
         <button className="ghost welcome-x" aria-label="Close" onClick={() => onClose(never)}>×</button>
-        <h2 id="welcome-title">Welcome to MPL Port Insights</h2>
-        <p className="welcome-lead">Port operations statistics for Maldives Ports Limited, from the voyage records in one place.</p>
-        <div className="welcome-grid">
-          {FEATURES.map((f) => (
-            <div key={f.title} className="welcome-card" style={{ ['--hue' as string]: f.hue }}>
-              <span className="welcome-icon"><Icon name={f.icon} size={22} /></span>
+        <header className="wl-head">
+          <span className="wl-logo"><img src="/favicon.svg" alt="" width={34} height={34} /></span>
+          <div>
+            <span className="hm-kicker"><i />Briefing</span>
+            <h2 id="welcome-title">Welcome to MPL Port Insights</h2>
+            <p className="welcome-lead">Port operations statistics for Maldives Ports Limited, from the voyage records in one place.</p>
+          </div>
+        </header>
+        <div className="wl-mods">
+          {FEATURES.map((f, i) => (
+            <div key={f.title} className="wl-mod" style={{ ['--hue' as string]: f.hue, animationDelay: `${80 + i * 50}ms` }}>
+              <span className="hm-num">{String(i + 1).padStart(2, '0')}</span>
+              <span className="hm-icon"><Icon name={f.icon} size={20} /></span>
               <div><b>{f.title}</b><p>{f.text}</p></div>
             </div>))}
         </div>
         {chips.length > 0 && <>
-          <h3>Latest figures</h3>
-          <div className="welcome-chips">{chips.map((c) => (
+          <h3 className="wl-label">Latest figures</h3>
+          <div className="wl-chips">{chips.map((c) => (
             <span key={c.text} style={{ ['--hue' as string]: c.hue }}><Icon name={c.icon} size={15} />{c.text}</span>))}</div>
         </>}
-        <div className="welcome-quick">
-          <b><Icon name="help" size={18} />Quick start</b>
-          <p>Use the menu on the left. Port operations has tabs for unloading and loading, turnaround, container sizes and call patterns.
-            Filters and the period (month, quarter, year) apply to every chart. Press <kbd>?</kbd> for keyboard shortcuts.</p>
-        </div>
+        <h3 className="wl-label">Quick start</h3>
+        <ul className="wl-keys">
+          <li><span><kbd>Ctrl</kbd> <kbd>K</kbd></span>Search any page, tab or setting</li>
+          <li><span><kbd>1</kbd>–<kbd>9</kbd></span>Jump to a section</li>
+          <li><span><kbd>Ctrl</kbd> <kbd>B</kbd></span>Collapse the sidebar</li>
+          <li><span><kbd>?</kbd></span>All keyboard shortcuts</li>
+        </ul>
+        <p className="wl-note">Filters and the period (month, quarter, year) apply to every chart. Port operations has tabs for throughput, turnaround, container sizes and call patterns.</p>
         <footer className="welcome-foot">
-          <label className="small"><input type="checkbox" checked={never} onChange={(e) => setNever(e.target.checked)} /> Don't show this again</label>
-          <button className="primary" onClick={() => onClose(never)}>Get started</button>
+          <label className="wl-toggle"><input type="checkbox" checked={never} onChange={(e) => setNever(e.target.checked)} /><i />Don't show this again</label>
+          <button className="primary wl-go" onClick={() => onClose(never)}><span>Get started</span><Icon name="arrow" size={18} /></button>
         </footer>
       </div>
     </div>
