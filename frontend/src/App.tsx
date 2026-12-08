@@ -319,7 +319,8 @@ function Dashboard({ canLogout, onLogout, me, onSignedOut }: { canLogout: boolea
         <StatusBanners />
         <header className="appbar">
           <div className="title">
-            <h1>{tab}</h1>
+            <span className="crumb">MPL Port Insights <span>/</span> <b>{tab}</b></span>
+            <h1><Icon name={ICONS[tab]} size={24} />{tab}</h1>
             {dataPage && detail && <span className="small muted">{detail.name} · by {cfg?.period ?? 'month'} · updated {ago(detail.updated)}</span>}
           </div>
           <span className="spacer" />

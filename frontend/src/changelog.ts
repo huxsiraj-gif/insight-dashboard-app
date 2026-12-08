@@ -1,5 +1,8 @@
 // What's new, newest first. Shown in Settings → About.
 export const CHANGELOG: { version: string; date: string; items: string[] }[] = [
+  { version: '2.12.0', date: '2026-12-08', items: [
+    'A modern look on every page: cleaner slate colours, bold sans-serif headings, rounder cards with soft shadows, a grey sidebar with a Navigation heading, a breadcrumb and a large page title with its icon, pill-style tabs, dashed chart grids and highlighted table rows. Dark mode uses deep navy.',
+  ] },
   { version: '2.11.0', date: '2026-12-08', items: [
     'Port operations → Throughput (was Unload & load) opens with year-to-date cards: container TEU and conventional freight tonnes, against the same months last year.',
     'New charts: yearly container throughput against unloaded and loaded (full year or year to date), monthly TEU volume with vessel calls (pick a year), average TEU per call year by year (pick years; unloaded, both or loaded), and quarterly throughput by year.',

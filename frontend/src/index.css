@@ -513,3 +513,79 @@ table.users tr.inactive td { opacity: .55; }
 .chips { display: flex; flex-wrap: wrap; gap: 8px; margin: 4px 0 10px; }
 .chips button { border-radius: 10px; padding: 6px 14px; background: var(--panel-2); border: 1px solid var(--line); color: var(--muted); font-weight: 600; }
 .chips button.on { background: var(--text); color: var(--panel); border-color: var(--text); }
+
+/* ===== modern look: applies to every page ===== */
+:root {
+  --bg: #f5f6f8; --panel: #ffffff; --panel-2: #f1f3f6; --line: #e4e7ec; --text: #111827; --muted: #667085; --grid: #e9ecf1;
+  --radius: 18px; --shadow: 0 1px 2px rgb(16 24 40 / .04), 0 4px 16px rgb(16 24 40 / .05); --nav-bg: #f2f3f5;
+}
+:root[data-theme="dark"] {
+  --bg: #0b1220; --panel: #111a2b; --panel-2: #18233a; --line: #22304a; --text: #e8eef8; --muted: #94a3b8; --grid: #1e2a42;
+  --shadow: 0 1px 2px rgb(0 0 0 / .3); --nav-bg: #0e1626;
+}
+body { font-family: Inter, system-ui, -apple-system, 'Segoe UI', sans-serif; -webkit-font-smoothing: antialiased; }
+h1, h2, h3 { font-family: inherit; font-weight: 700; letter-spacing: -.01em; }
+h2 { font-size: 17px; } h3 { font-size: 15px; font-weight: 600; }
+button { border-radius: 10px; padding: 7px 14px; transition: background .15s, border-color .15s, color .15s; }
+button.primary { font-weight: 600; }
+input, select, textarea { border-radius: 10px; padding: 8px 10px; }
+select { padding-right: 28px; }
+
+/* sidebar */
+.nav { background: var(--nav-bg); border-right: 1px solid var(--line); padding: 18px 12px; }
+.brand img { border-radius: 10px; }
+.brand b { font: 700 16px/1.2 Inter, system-ui, sans-serif; }
+.nav-items::before { content: 'Navigation'; font-size: 12px; font-weight: 500; color: var(--muted); padding: 4px 12px 6px; }
+.nav-items button { padding: 10px 12px; border-radius: 10px; font-size: 14.5px; color: var(--text); gap: 12px; }
+.nav-items button .icon { color: var(--muted); }
+.nav-items button:hover { background: color-mix(in srgb, var(--text) 6%, transparent); }
+.nav-items button.on { background: color-mix(in srgb, var(--text) 9%, transparent); color: var(--text); font-weight: 600; }
+.nav-items button.on .icon { color: var(--text); }
+
+/* page header: breadcrumb, then a big title */
+.main { padding: 24px 32px 56px; gap: 20px; }
+.appbar { padding: 18px 0 14px; margin-top: -24px; border-bottom: 1px solid var(--line); background: color-mix(in srgb, var(--bg) 94%, transparent); }
+.crumb { font-size: 13px; color: var(--muted); margin-bottom: 6px; display: flex; gap: 6px; align-items: center; }
+.crumb b { color: var(--text); font-weight: 500; }
+.appbar h1 { font-size: 28px; display: flex; align-items: center; gap: 10px; }
+.appbar h1 .icon { color: var(--muted); }
+.appbar .title > .small { font-size: 14px; }
+.appbar button { background: var(--panel); }
+
+/* cards, KPI tiles, tables */
+.card { border-radius: var(--radius); padding: 22px 24px; }
+.card header { align-items: center; margin-bottom: 16px; }
+.card header h2 + .small, .card header > .muted.small { font-size: 13px; }
+.cols { gap: 20px; }
+.kpis { gap: 16px; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); }
+.kpi { border-radius: 16px; padding: 18px; transition: transform .15s, box-shadow .15s; }
+.kpi:hover { transform: translateY(-2px); box-shadow: 0 8px 24px rgb(16 24 40 / .08); }
+.kpi .v { font: 700 28px/1.15 Inter, system-ui, sans-serif; letter-spacing: -.02em; }
+.kpi .l { font-size: 13px; font-weight: 500; }
+.ytd-card b, .art-big { font-family: Inter, system-ui, sans-serif; }
+th { font-size: 12px; font-weight: 600; text-transform: none; color: var(--muted); }
+th, td { padding: 10px 12px; }
+tbody tr:hover td { background: color-mix(in srgb, var(--accent) 4%, transparent); }
+.scroll { border-radius: 12px; }
+
+/* tabs as a full-width pill switcher */
+.tabs { border-bottom: none; background: color-mix(in srgb, var(--text) 6%, transparent); border-radius: 14px; padding: 4px; gap: 4px; }
+.tabs button { flex: 1 0 auto; border: none; border-radius: 10px; padding: 9px 16px; color: var(--text); font-weight: 500; }
+.tabs button:hover { background: color-mix(in srgb, var(--panel) 60%, transparent); }
+.tabs button.on { background: var(--panel); border: none; box-shadow: 0 1px 3px rgb(16 24 40 / .12); font-weight: 600; }
+
+/* segmented controls and chips */
+.segmented { border-radius: 12px; }
+.segmented button.on { background: var(--text); color: var(--panel); box-shadow: none; }
+.chip { border-radius: 10px; padding: 5px 12px; font-weight: 500; }
+
+/* charts: dashed grid, softer axes */
+.recharts-cartesian-grid line { stroke-dasharray: 3 3; }
+.recharts-cartesian-axis-line { stroke: var(--line); }
+.tooltip { border-radius: 12px; padding: 10px 12px; box-shadow: 0 10px 30px rgb(16 24 40 / .14); }
+.legend { gap: 16px; font-size: 12.5px; }
+.legend .swatch { border-radius: 50%; }
+
+.insights li { padding: 6px 0; }
+.error { border-radius: 12px; }
+@media (max-width: 900px) { .main { padding: 16px 14px 40px; } .appbar h1 { font-size: 22px; } .tabs button { flex: 0 0 auto; } }
