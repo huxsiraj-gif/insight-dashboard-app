@@ -1,5 +1,9 @@
 // What's new, newest first. Shown in Settings → About.
 export const CHANGELOG: { version: string; date: string; items: string[] }[] = [
+  { version: '2.4.1', date: '2026-12-08', items: [
+    'Column names with underscores (Unload_TEUS, Load_TEUS, 20_unload_unit…) are now recognised, so voyage-wise throughput files show TEU, containers and the import/export split.',
+    'The start screen counts the seconds while the server wakes.',
+  ] },
   { version: '2.4.0', date: '2026-12-07', items: [
     'Viewers can be limited to locations: in Settings → Users, tick the ports, terminal or harbours a viewer may see (or leave “All locations”).',
     'A limited viewer sees only rows for those locations on every page, in exports and in Ask Claude answers; snapshots, which hold figures for all locations, are hidden from them.',

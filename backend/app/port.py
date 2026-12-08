@@ -31,7 +31,7 @@ ROLES: dict[str, tuple[str, str, str]] = {
     "flow":        ("Cargo flow (international / transit)", "category", r"cargo ?flow|^flow$|transit|trans-?ship|routing"),
     "calls":       ("Vessel calls (count column)", "number", r"calls|no\.? of vessels|number of vessels|vessels?$"),
     "teu":         ("TEU", "number", r"\bteus?\b"),
-    "boxes":       ("Containers (boxes)", "number", r"box|containers?|cntr|no\.? of cont"),
+    "boxes":       ("Containers (boxes)", "number", r"box|containers?|cntr|no\.? of cont|\b(20|40|45)\b.*\bunits?\b"),
     "tonnes":      ("Cargo tonnes", "number", r"tonn|tons?\b|\bmt\b|weight|tonnage|freight|cargo ?(qty|vol|quantity)"),
     "moves":       ("Crane moves", "number", r"moves|lifts"),
     "crane_hours": ("Crane / gang hours", "number", r"crane.*h|gang.*h|working.*h|operat.*h|ops.*h|machine.*h"),
@@ -46,6 +46,11 @@ IMPORT_NAME = re.compile(r"discharg|import|unload|\bin\b|landed", re.I)
 EXPORT_NAME = re.compile(r"load(ed|ing)?\b(?<!unload)|export|\bout\b|shipped", re.I)
 
 
+def _words(name: str) -> str:
+    """Column names from other systems often use underscores ("Unload_TEUS"): read them as spaces."""
+    return re.sub(r"_+", " ", str(name))
+
+
 def detect(types: dict[str, str], df: pd.DataFrame) -> dict:
     """Best guess of which column plays which role."""
     used: set[str] = set()
@@ -57,7 +62,7 @@ def detect(types: dict[str, str], df: pd.DataFrame) -> dict:
         _, kind, pat = ROLES[role]
         pool = [c for c, t in types.items() if c in df.columns and c not in used
                 and (kind == "any" and t in ("category", "text") or t == kind)]
-        hits = [c for c in pool if re.search(pat, c, re.I)]
+        hits = [c for c in pool if re.search(pat, _words(c), re.I)]
         if role == "tonnes":
             hits = [c for c in hits if not NOT_TONNES.search(c)]
         if role in ("teu", "boxes", "tonnes", "revenue", "calls"):
@@ -341,8 +346,8 @@ def analyze(ds_id: str, filters: dict[str, list[str]], period: str, roles_in: di
     for k in ("teu", "tonnes", "boxes"):
         cols = roles.get(k) or []
         if len(cols) > 1:
-            imp = [c for c in cols if IMPORT_NAME.search(c)]
-            exp = [c for c in cols if EXPORT_NAME.search(c) and c not in imp]
+            imp = [c for c in cols if IMPORT_NAME.search(_words(c))]
+            exp = [c for c in cols if EXPORT_NAME.search(_words(c)) and c not in imp]
             if imp and exp:
                 split.append({"measure": METRICS[k][0], "import": A.fnum(float(_sum(df, imp).sum())),
                               "export": A.fnum(float(_sum(df, exp).sum()))})

@@ -69,3 +69,23 @@ def test_port_chosen_at_upload():
     assert rep["key_columns"] == ["port", "call_id"], rep
     r = client.post("/api/datasets/hmt_march/port", json={"period": "month"}).json()
     assert [x["name"] for x in next(b for b in r["breakdowns"] if b["by"] == "port")["rows"]] == ["Hulhumalé Terminal"]
+
+
+def test_voyage_file_with_underscored_columns():
+    """Columns as in MPL's voyage-wise throughput export."""
+    df = pd.DataFrame({
+        "vessel_name": ["MSS Galena", "Niumath"], "arrival_at": pd.to_datetime(["2026-01-02 06:00", "2026-01-05 06:00"]),
+        "vessel_type": ["Container Vessel", "General Cargo Vessel"], "sourceport_name": ["Colombo", "Tuticorin"],
+        "Non_cont_Unload_Freight_Ton": [0, 450], "20_unload_unit": [300, 0], "40_unload_unit": [100, 0],
+        "Unload_TEUS": [500, 0], "20_load_unit": [280, 0], "40_load_unit": [90, 0], "Load_TEUS": [460, 0],
+        "Throughput": [960, 0], "departed_at": pd.to_datetime(["2026-01-07 06:00", "2026-01-07 18:00"]),
+    })
+    p = client.post("/api/imports/preview", files={"file": ("voyage wise throughput.xlsx", _file(df))}).json()
+    sh = p["sheets"][0]
+    sh["port"] = "Malé Commercial Harbour"
+    sh["target"] = {"mode": "new", "table": "voyages_mch"}
+    client.post(f"/api/imports/{p['import_id']}/commit", json={"sheets": [sh]})
+    r = client.post("/api/datasets/voyages_mch/port", json={"period": "month"}).json()
+    k = {x["key"]: x["value"] for x in r["kpis"]}
+    assert k["teu"] == 960 and k["tonnes"] == 450 and k["calls"] == 2
+    assert r["split"] and r["split"][0]["import"] == 500 and r["split"][0]["export"] == 460
