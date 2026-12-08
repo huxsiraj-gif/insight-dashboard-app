@@ -1,5 +1,8 @@
 // What's new, newest first. Shown in Settings → About.
 export const CHANGELOG: { version: string; date: string; items: string[] }[] = [
+  { version: '2.14.1', date: '2026-12-08', items: [
+    'Fixed the port map showing “API key required”: the street map now uses OpenStreetMap’s own tiles, darkened in dark mode.',
+  ] },
   { version: '2.14.0', date: '2026-12-08', items: [
     'Our ports → Where we operate is now a real, zoomable map (OpenStreetMap) instead of a sketch. Switch between Map and Satellite, jump to All ports or Greater Malé, and click a port to fly to it. The map follows light and dark mode.',
   ] },

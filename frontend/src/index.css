@@ -643,3 +643,4 @@ kbd { font: 600 11px Inter, system-ui, sans-serif; padding: 2px 6px; border-radi
 [data-theme='dark'] .pmap .leaflet-control-attribution a { color: #93c5fd; }
 [data-theme='dark'] .pmap .leaflet-bar a { background: #1e293b; color: #e2e8f0; border-color: #334155; }
 @media (max-width: 700px) { .pmap-box { height: 380px; } }
+.pmap .osm-dark { filter: invert(1) hue-rotate(180deg) brightness(.9) contrast(.9) saturate(.6); }
