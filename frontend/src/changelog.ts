@@ -1,5 +1,8 @@
 // What's new, newest first. Shown in Settings → About.
 export const CHANGELOG: { version: string; date: string; items: string[] }[] = [
+  { version: '2.41.0', date: '2026-12-08', items: [
+    'Our ports: cards line up. “Where we operate” and the selected port card now end at the same height, with the “In your data” panel at the bottom; the five service cards sit in one even row (two columns with the last one full-width on medium screens); the gallery fills whole rows with no gaps at any width; and long facility names such as Malé Commercial Harbour wrap instead of being cut off.',
+  ] },
   { version: '2.40.0', date: '2026-12-08', items: [
     'Faster Port operations: the page now shows the figures it loaded last time straight away and refreshes them in the background, instead of empty boxes while the server works. When the home screen, the welcome window and a page ask for the same figures at once, they are worked out only once. The server loads your tables from the database as soon as it starts, and the keep-awake check that stops the free server going to sleep now runs reliably, so the “server is waking up” wait should be rare. Saved figures are cleared from the device when anyone signs in or out.',
   ] },
