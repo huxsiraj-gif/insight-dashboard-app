@@ -349,3 +349,5 @@ table.users tr.inactive td { opacity: .55; }
 .loc-picker label.row { font-weight: 400; gap: 8px; }
 .loc-btn { text-align: left; white-space: normal; max-width: 260px; }
 .field { display: flex; flex-direction: column; gap: 6px; font-size: 13px; }
+
+.row-between { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 4px; }

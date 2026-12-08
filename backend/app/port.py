@@ -437,6 +437,7 @@ def _sizes(df: pd.DataFrame, f: pd.DataFrame, roles: dict, period: str, periods:
             g = per_size[dated].groupby(pr).sum()
             series[size] = [A.fnum(float(g.get(p, 0.0))) if p in g.index else None for p in periods]
     by_agent = []
+    agent_series: dict[str, dict[str, list]] = {}
     if "agent" in f:
         per = pd.DataFrame({size: sum((v.fillna(0) for (sz, _), v in vals.items() if sz == size), pd.Series(0.0, index=f.index))
                             for size in sizes})
@@ -444,13 +445,21 @@ def _sizes(df: pd.DataFrame, f: pd.DataFrame, roles: dict, period: str, periods:
         g = per[keep.fillna(False)].dropna(subset=["agent"]).groupby("agent")[sizes].sum()
         g["boxes"] = g[sizes].sum(axis=1)
         g = g[g["boxes"] > 0].sort_values("boxes", ascending=False)
+        if periods and f["when"].notna().any():   # the size mix by period for each of the largest agents
+            dated = keep.fillna(False) & f["when"].notna() & f["agent"].notna()
+            pr = f.loc[dated, "when"].dt.to_period(periods[0].freq)
+            by = per[dated].assign(_p=pr).groupby(["agent", "_p"])[sizes].sum()
+            for name in g.index[:10]:
+                sub = by.loc[name] if name in by.index.get_level_values(0) else None
+                agent_series[str(name)] = {sz: [A.fnum(float(sub.at[p, sz])) if sub is not None and p in sub.index else None
+                                                for p in periods] for sz in sizes}
         for name, row in g.head(20).iterrows():
             by_agent.append({"agent": str(name), **{sz: A.fnum(float(row[sz])) for sz in sizes},
                              "boxes": A.fnum(float(row["boxes"])),
                              "share": A.fnum(float(row["boxes"]) / total) if total else None,
                              "share40": A.fnum(float(row["40ft"]) / float(row["boxes"])) if "40ft" in sizes else None})
     return {"rows": rows, "dirs": dirs, "series": series, "total": A.fnum(total) if total else None, "container_only": only,
-            "by_agent": by_agent, "agents": int(len(g)) if "agent" in f else 0}
+            "by_agent": by_agent, "agents": int(len(g)) if "agent" in f else 0, "agent_series": agent_series}
 
 
 def _role_options(types: dict, df: pd.DataFrame) -> dict:

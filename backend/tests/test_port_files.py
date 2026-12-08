@@ -128,3 +128,4 @@ def test_non_container_vessel_with_a_few_boxes():
     assert z["20ft"]["unload"] == 300 and z["20ft"]["load"] == 280   # the 6 boxes on the non-container vessel are left out
     ag = r["sizes"]["by_agent"]
     assert [x["agent"] for x in ag] == ["MSSC"] and ag[0]["20ft"] == 580 and ag[0]["40ft"] == 190 and ag[0]["boxes"] == 770
+    assert r["sizes"]["agent_series"]["MSSC"] == {"20ft": [580], "40ft": [190]}

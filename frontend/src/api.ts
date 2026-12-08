@@ -123,6 +123,7 @@ export interface PortSizes {
   rows: { size: string; unload?: number | null; load?: number | null; total?: number | null; boxes: number | null; share: number | null }[]
   dirs: ('unload' | 'load' | 'total')[]; series: Record<string, (number | null)[]>; total: number | null; container_only?: boolean
   by_agent?: ({ agent: string; boxes: number | null; share: number | null; share40: number | null } & Record<string, number | string | null>)[]; agents?: number
+  agent_series?: Record<string, Record<string, (number | null)[]>>
 }
 export interface PortGroup {
   kind: string; value: number | null; ports: string[]; transit: number | null; direct: number | null

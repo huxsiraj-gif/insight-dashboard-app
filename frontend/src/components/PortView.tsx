@@ -275,13 +275,23 @@ const DIR_LABEL: Record<string, string> = { unload: 'Unloaded', load: 'Loaded', 
 /** Containers by size (20ft / 40ft / 45ft): counts unloaded and loaded, and the mix over time. */
 function Sizes({ z, labels, period }: { z: PortSizes; labels: string[]; period: string }) {
   const sizes = z.rows.map((r) => r.size)
-  const data = labels.map((label, i) => ({ label, ...Object.fromEntries(sizes.map((s) => [s, z.series[s]?.[i] ?? null])) }))
+  const agents = Object.keys(z.agent_series ?? {})
+  const [agent, setAgent] = useState('')
+  const src = (agent && z.agent_series?.[agent]) || z.series
+  const data = labels.map((label, i) => ({ label, ...Object.fromEntries(sizes.map((s) => [s, src[s]?.[i] ?? null])) }))
   const dirs = z.dirs.filter((d) => d !== 'total' || z.dirs.length === 1)
   return (
     <div className="card">
       <header><h2>Containers by size</h2><span className="muted small">{fmt(z.total, false)} boxes{z.container_only ? ' · container vessels' : ''}</span></header>
       {data.length > 1 && (<>
-        <Legend items={sizes.map((s, i) => [s, SERIES[i % SERIES.length]])} />
+        <div className="row-between">
+          <Legend items={sizes.map((s, i) => [s, SERIES[i % SERIES.length]])} />
+          {agents.length > 0 && (
+            <select style={{ width: 240 }} aria-label="Vessel agent" value={agent} onChange={(e) => setAgent(e.target.value)}>
+              <option value="">All agents</option>
+              {agents.map((a) => <option key={a} value={a}>{a}</option>)}
+            </select>)}
+        </div>
         <ResponsiveContainer width="100%" height={260}>
           <BarChart data={data} margin={{ top: 8, right: 8, bottom: 0, left: 0 }}>
             <CartesianGrid vertical={false} stroke={C.grid} />
@@ -291,7 +301,8 @@ function Sizes({ z, labels, period }: { z: PortSizes; labels: string[]; period: 
             {sizes.map((s, i) => <Bar key={s} dataKey={s} name={s} stackId="size" fill={SERIES[i % SERIES.length]} isAnimationActive={false} />)}
           </BarChart>
         </ResponsiveContainer>
-        <p className="small muted">Boxes of each size by {period}, unloaded and loaded together{z.container_only ? ', on container vessels (10 TEU or more)' : ''}.</p>
+        <p className="small muted">Boxes of each size by {period}{agent ? ` for ${agent}` : ''}, unloaded and loaded together{z.container_only ? ', on container vessels (10 TEU or more)' : ''}.
+          {agents.length > 0 && ' Pick an agent to see its own size mix (the 10 largest agents).'}</p>
       </>)}
       <table>
         <thead><tr><th>Size</th>{dirs.map((d) => <th key={d}>{DIR_LABEL[d]}</th>)}{dirs.length > 1 && <th>Total</th>}<th>Share of boxes</th></tr></thead>
