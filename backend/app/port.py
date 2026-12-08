@@ -474,8 +474,15 @@ MAX_STAY_H = 720   # stays over 30 days are left out of turnaround figures: lay-
 
 
 def _q(s: pd.Series, q: float):
-    s = s.dropna()
-    return A.fnum(float(s.quantile(q))) if len(s) else None
+    # numpy directly: the same linear interpolation as Series.quantile, without its per-call overhead
+    a = s.to_numpy(dtype=float, na_value=np.nan)
+    a = a[~np.isnan(a)]
+    return A.fnum(float(np.quantile(a, q))) if a.size else None
+
+
+def _ords(pr: pd.Series) -> pd.Series:
+    """Period labels as plain integers: comparing these is many times faster than comparing Periods."""
+    return pd.Series(pr.array.asi8, index=pr.index)
 
 
 def _handling(df: pd.DataFrame, f: pd.DataFrame, roles: dict, periods: list, period: str) -> dict | None:
@@ -489,7 +496,7 @@ def _handling(df: pd.DataFrame, f: pd.DataFrame, roles: dict, periods: list, per
         nonc = (f["tonnes"].fillna(0) > 0) & ~cont if "tonnes" in f else pd.Series(False, index=f.index)
     cont, nonc = cont.fillna(False), nonc.fillna(False)
     freq = periods[0].freq
-    pr = f["when"].dt.to_period(freq)
+    pr = _ords(f["when"].dt.to_period(freq))
     labels = [A.label(p, period) for p in periods]
     out: dict = {"labels": labels}
 
@@ -501,7 +508,7 @@ def _handling(df: pd.DataFrame, f: pd.DataFrame, roles: dict, periods: list, per
     if imp and exp and cont.any():
         u, l = _sum(df, imp).where(cont), _sum(df, exp).where(cont)
         for p, lab in zip(periods, labels):
-            m = cont & (pr == p)
+            m = cont & (pr == p.ordinal)
             if not m.any():
                 continue
             n = int(m.sum())
@@ -518,20 +525,21 @@ def _handling(df: pd.DataFrame, f: pd.DataFrame, roles: dict, periods: list, per
     has_ft = "tonnes" in f and nonc.any()
     if has_teu or has_ft:
         pm = f["when"].dt.to_period("M")
+        pmo = _ords(pm)
         for p in sorted(pm[cont | nonc].dropna().unique()):
             row: dict = {"year": int(p.year), "month": int(p.month)}
-            m = cont & (pm == p)
+            m = cont & (pmo == p.ordinal)
             if has_teu:
                 row.update(calls=int(m.sum()), unload=A.fnum(float(u[m].sum())), load=A.fnum(float(l[m].sum())))
             if has_ft:
-                n = nonc & (pm == p)
+                n = nonc & (pmo == p.ordinal)
                 row.update(ft_calls=int(n.sum()), ft=A.fnum(float(f.loc[n, "tonnes"].sum())))
             monthly.append(row)
     out["monthly"] = monthly
     rows = []
     if "tonnes" in f and nonc.any():
         for p, lab in zip(periods, labels):
-            m = nonc & (pr == p)
+            m = nonc & (pr == p.ordinal)
             if not m.any():
                 continue
             t = f.loc[m, "tonnes"]
@@ -547,7 +555,7 @@ def _handling(df: pd.DataFrame, f: pd.DataFrame, roles: dict, periods: list, per
         for p, lab in zip(periods, labels):
             row: dict = {"period": lab}
             for c, m in classes:
-                v = t[m & (pr == p)]
+                v = t[m & (pr == p.ordinal)]
                 row[c] = {"calls": int(v.notna().sum()), "p25": _q(v, 0.25), "median": _q(v, 0.5), "p75": _q(v, 0.75), "p90": _q(v, 0.9)}
             turn.append(row)
         out["turn"] = turn
@@ -560,7 +568,7 @@ def _handling(df: pd.DataFrame, f: pd.DataFrame, roles: dict, periods: list, per
         out["stay_bands"] = bands
         if "teu" in f and cont.any():   # handling rate: TEU per hour in port, median call
             rate = (f["teu"] / f["turn_h"]).where(cont & (t > 0))
-            out["teu_per_hour"] = [{"period": lab, "value": _q(rate[pr == p], 0.5)} for p, lab in zip(periods, labels)]
+            out["teu_per_hour"] = [{"period": lab, "value": _q(rate[pr == p.ordinal], 0.5)} for p, lab in zip(periods, labels)]
             sizes = []
             for lo, hi, lab in CALL_SIZE_BANDS:
                 m = cont & (f["teu"] >= lo) & ((f["teu"] < hi) if hi else True)

@@ -6,6 +6,7 @@ import mimetypes
 import io
 import json
 import os
+import queue
 import sys
 import threading
 import time
@@ -184,7 +185,7 @@ def _describe(meta: dict) -> dict:
             "preview": records(conv, 20), "duplicates": int(df.duplicated().sum())}
 
 
-APP_VERSION = "2.41.0"
+APP_VERSION = "2.42.0"
 STARTED = time.time()
 
 
@@ -445,11 +446,87 @@ def analyze(ds_id: str, cfg: AnalysisConfig):
     return {**result, "alerts": service.check_alerts(ds_id, result)}  # alerts can change without new data
 
 
+def _port_result(ds_id: str, req: PortRequest):
+    return _memo("port", ds_id, req, lambda: _run(port.analyze, ds_id, req.filters, req.period, req.roles, req.berths,
+                                                  req.cleaning.model_dump()))
+
+
 @app.post("/api/datasets/{ds_id}/port")
 def port_kpis(ds_id: str, req: PortRequest):
     """Port operations KPIs: calls, turnaround, waiting, berth occupancy, throughput, productivity."""
-    return _memo("port", ds_id, req, lambda: _run(port.analyze, ds_id, req.filters, req.period, req.roles, req.berths,
-                                                  req.cleaning.model_dump()))
+    result = _port_result(ds_id, req)
+    _prefetch_port(ds_id, req, result, storage.SCOPE.get(), 0)
+    return result
+
+
+# Working figures out ahead of time. On the free server a fresh set of port figures can take several
+# seconds, and the next view people open is predictable: one port picked from Our ports, or the
+# port filter cleared again. After each request those views are queued and worked out by one
+# background thread, only while no request is waiting, so they are ready (or nearly) when asked for.
+_active = 0
+_active_lock = threading.Lock()
+_ahead: "queue.Queue[tuple]" = queue.Queue()
+_ahead_seen: OrderedDict[str, None] = OrderedDict()
+
+
+@app.middleware("http")
+async def _count_active(request: Request, call_next):
+    global _active
+    busy = request.url.path.startswith("/api/") and request.url.path != "/api/health"
+    if busy:
+        with _active_lock:
+            _active += 1
+    try:
+        return await call_next(request)
+    finally:
+        if busy:
+            with _active_lock:
+                _active -= 1
+
+
+def _prefetch_port(ds_id: str, req: PortRequest, result, scope, depth: int) -> None:
+    if depth > 1 or not isinstance(result, dict):
+        return
+    stamp = f"{ds_id}|{scope}|{req.model_dump_json()}"
+    with _results_lock:
+        if stamp in _ahead_seen:
+            return
+        _ahead_seen[stamp] = None
+        while len(_ahead_seen) > 200:
+            _ahead_seen.popitem(last=False)
+    bd = next((b for b in result.get("breakdowns") or [] if b.get("by") == "port"), None) \
+        or next((b for b in result.get("breakdowns") or [] if b.get("by") == "terminal"), None)
+    col = bd.get("column") if bd else None
+    if not col:
+        return
+    if req.filters.get(col):      # a port is picked: the next view is usually all ports again
+        rest = {k: v for k, v in req.filters.items() if k != col}
+        jobs = [rest]
+    else:                         # all ports: the next view is usually one of them
+        jobs = [{**req.filters, col: [str(r["name"])]} for r in (bd.get("rows") or [])[:12] if r.get("name") is not None]
+    if _ahead.qsize() > 60:
+        return
+    for f in jobs:
+        _ahead.put((ds_id, req.model_copy(update={"filters": f}), scope, depth + 1))
+
+
+def _work_ahead() -> None:
+    while True:
+        ds_id, req, scope, depth = _ahead.get()
+        while _active > 0:          # people first: wait until no request is being served
+            time.sleep(0.25)
+        token = storage.SCOPE.set(scope)
+        try:
+            _prefetch_port(ds_id, req, _port_result(ds_id, req), scope, depth)
+        except Exception:  # noqa: BLE001 - best effort; the real request will report any error
+            pass
+        finally:
+            storage.SCOPE.reset(token)
+
+
+@app.on_event("startup")
+def _start_work_ahead():
+    threading.Thread(target=_work_ahead, daemon=True).start()
 
 
 @app.post("/api/datasets/{ds_id}/whatif")

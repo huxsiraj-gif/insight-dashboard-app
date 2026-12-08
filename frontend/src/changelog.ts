@@ -1,5 +1,8 @@
 // What's new, newest first. Shown in Settings → About.
 export const CHANGELOG: { version: string; date: string; items: string[] }[] = [
+  { version: '2.42.0', date: '2026-12-08', items: [
+    'Picking a port is much faster. After you open Port operations or Our ports, the server works out each port’s figures in the background while it is otherwise idle, so choosing a port (or clearing the port filter again) is usually instant instead of waiting several seconds. The port figures themselves are also quicker to work out, with exactly the same results.',
+  ] },
   { version: '2.41.0', date: '2026-12-08', items: [
     'Our ports: cards line up. “Where we operate” and the selected port card now end at the same height, with the “In your data” panel at the bottom; the five service cards sit in one even row (two columns with the last one full-width on medium screens); the gallery fills whole rows with no gaps at any width; and long facility names such as Malé Commercial Harbour wrap instead of being cut off.',
   ] },
