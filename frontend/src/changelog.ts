@@ -1,5 +1,9 @@
 // What's new, newest first. Shown in Settings → About.
 export const CHANGELOG: { version: string; date: string; items: string[] }[] = [
+  { version: '2.6.0', date: '2026-12-08', items: [
+    'Containers by size by vessel agent: 20ft, 40ft and 45ft boxes for each agent, their share of all boxes and the 40ft share of each agent’s boxes, on container vessels.',
+    'Port insights name which of the largest agents bring the most and the fewest 40ft boxes.',
+  ] },
   { version: '2.5.1', date: '2026-12-08', items: [
     'Where a table holds both kinds of vessel, only container vessels (10 TEU or more) are counted by size; the few boxes on non-container vessels are left out.',
   ] },

@@ -436,7 +436,21 @@ def _sizes(df: pd.DataFrame, f: pd.DataFrame, roles: dict, period: str, periods:
             per_size = sum((v.fillna(0) for (sz, _), v in vals.items() if sz == size), pd.Series(0.0, index=f.index))
             g = per_size[dated].groupby(pr).sum()
             series[size] = [A.fnum(float(g.get(p, 0.0))) if p in g.index else None for p in periods]
-    return {"rows": rows, "dirs": dirs, "series": series, "total": A.fnum(total) if total else None, "container_only": only}
+    by_agent = []
+    if "agent" in f:
+        per = pd.DataFrame({size: sum((v.fillna(0) for (sz, _), v in vals.items() if sz == size), pd.Series(0.0, index=f.index))
+                            for size in sizes})
+        per["agent"] = f["agent"]
+        g = per[keep.fillna(False)].dropna(subset=["agent"]).groupby("agent")[sizes].sum()
+        g["boxes"] = g[sizes].sum(axis=1)
+        g = g[g["boxes"] > 0].sort_values("boxes", ascending=False)
+        for name, row in g.head(20).iterrows():
+            by_agent.append({"agent": str(name), **{sz: A.fnum(float(row[sz])) for sz in sizes},
+                             "boxes": A.fnum(float(row["boxes"])),
+                             "share": A.fnum(float(row["boxes"]) / total) if total else None,
+                             "share40": A.fnum(float(row["40ft"]) / float(row["boxes"])) if "40ft" in sizes else None})
+    return {"rows": rows, "dirs": dirs, "series": series, "total": A.fnum(total) if total else None, "container_only": only,
+            "by_agent": by_agent, "agents": int(len(g)) if "agent" in f else 0}
 
 
 def _role_options(types: dict, df: pd.DataFrame) -> dict:
@@ -618,6 +632,12 @@ def _size_insight(r: dict, period: str, add) -> None:
     add("info", ("Containers by size on container vessels: " if z.get("container_only") else "Containers by size: ") + ", ".join(f"{x['size']} " + ("under 1%" if 0 < x["share"] < 0.005 else f"{x['share']:.0%}")
                                        for x in z["rows"] if x.get("share") is not None)
         + f" of {z['total']:,.0f} boxes.")
+    big = [x for x in z.get("by_agent", [])[:5] if x.get("share40") is not None]
+    if len(big) >= 2:
+        hi, lo = max(big, key=lambda x: x["share40"]), min(big, key=lambda x: x["share40"])
+        if hi["share40"] - lo["share40"] >= 0.1:
+            add("info", f"Among the largest agents, {hi['agent']} brings the most 40ft boxes ({hi['share40']:.0%} of its boxes) "
+                f"and {lo['agent']} the fewest ({lo['share40']:.0%}).")
     s40 = z["series"].get("40ft")
     if not s40:
         return

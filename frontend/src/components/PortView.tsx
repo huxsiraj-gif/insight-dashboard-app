@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { Bar, BarChart, CartesianGrid, Line, LineChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts'
+import { Bar, BarChart, CartesianGrid, LabelList, Line, LineChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts'
 import { api, type Config, type PortKpi, type PortResult, type PortSizes, type PortStructure } from '../api'
 import { C, SERIES, fmt, pct, share } from '../format'
 import { Legend, Sparkline, Tip, axis, yAxis } from './Charts'
@@ -299,6 +299,41 @@ function Sizes({ z, labels, period }: { z: PortSizes; labels: string[]; period: 
           <tr key={r.size}><td>{r.size}</td>{dirs.map((d) => <td key={d}>{fmt(r[d] ?? null, false)}</td>)}
             {dirs.length > 1 && <td>{fmt(r.boxes, false)}</td>}<td>{r.share == null ? '–' : r.share > 0 && r.share < 0.01 ? '<1%' : share(r.share)}</td></tr>))}</tbody>
       </table>
+      {z.by_agent && z.by_agent.length > 0 && <SizesByAgent z={z} sizes={sizes} />}
     </div>
+  )
+}
+
+const pctCell = (v: number | null | undefined) => (v == null ? '–' : v > 0 && v < 0.01 ? '<1%' : share(v))
+
+function SizesByAgent({ z, sizes }: { z: PortSizes; sizes: string[] }) {
+  const rows = z.by_agent ?? []
+  const top = rows.slice(0, 10)
+  return (
+    <>
+      <h3 style={{ marginTop: 24 }}>By vessel agent</h3>
+      <p className="small muted">Boxes of each size handled for each agent{z.container_only ? ' on container vessels' : ''}
+        {z.agents && z.agents > rows.length ? ` · largest ${rows.length} of ${z.agents} agents` : ''}.</p>
+      <Legend items={sizes.map((s, i) => [s, SERIES[i % SERIES.length]])} />
+      <ResponsiveContainer width="100%" height={top.length * 30 + 20}>
+        <BarChart data={top} layout="vertical" margin={{ top: 0, right: 56, bottom: 0, left: 0 }}>
+          <XAxis type="number" hide />
+          <YAxis type="category" dataKey="agent" {...axis} width={170} />
+          <Tooltip content={<Tip format={(v) => `${fmt(v, false)} boxes`} />} cursor={{ fill: 'var(--panel-2)' }} />
+          {sizes.map((s, i) => (
+            <Bar key={s} dataKey={s} name={s} stackId="agent" fill={SERIES[i % SERIES.length]} isAnimationActive={false}>
+              {i === sizes.length - 1 && <LabelList dataKey="boxes" position="right" fontSize={11} fill="var(--muted)"
+                formatter={(v: unknown) => fmt(Number(v))} />}
+            </Bar>))}
+        </BarChart>
+      </ResponsiveContainer>
+      <div className="scroll"><table>
+        <thead><tr><th>Agent</th>{sizes.map((s) => <th key={s}>{s}</th>)}<th>Total boxes</th><th>Share of boxes</th>
+          {sizes.includes('40ft') && <th>40ft share of its boxes</th>}</tr></thead>
+        <tbody>{rows.map((r) => (
+          <tr key={r.agent}><td>{r.agent}</td>{sizes.map((s) => <td key={s}>{fmt(r[s] as number | null, false)}</td>)}
+            <td>{fmt(r.boxes, false)}</td><td>{pctCell(r.share)}</td>{sizes.includes('40ft') && <td>{pctCell(r.share40)}</td>}</tr>))}</tbody>
+      </table></div>
+    </>
   )
 }

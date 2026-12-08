@@ -126,3 +126,5 @@ def test_non_container_vessel_with_a_few_boxes():
     assert k["cont_calls"] == 1 and k["noncont_calls"] == 2
     z = {x["size"]: x for x in r["sizes"]["rows"]}
     assert z["20ft"]["unload"] == 300 and z["20ft"]["load"] == 280   # the 6 boxes on the non-container vessel are left out
+    ag = r["sizes"]["by_agent"]
+    assert [x["agent"] for x in ag] == ["MSSC"] and ag[0]["20ft"] == 580 and ag[0]["40ft"] == 190 and ag[0]["boxes"] == 770
