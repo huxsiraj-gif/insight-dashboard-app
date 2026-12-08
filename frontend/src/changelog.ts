@@ -1,5 +1,8 @@
 // What's new, newest first. Shown in Settings → About.
 export const CHANGELOG: { version: string; date: string; items: string[] }[] = [
+  { version: '2.20.0', date: '2026-12-08', items: [
+    'A new Home screen in the console style: a clock and date, a greeting, live readouts for the latest month of your data (vessel calls, TEU, cargo tonnes and container port time, each with its change on the month before), and numbered modules for each section that light up in their own colour. Press 1–9 to jump, or Ctrl K to search.',
+  ] },
   { version: '2.19.0', date: '2026-12-08', items: [
     'A new “Access verified” animation after signing in, in the same console style: radar rings lock on, a glowing check mark draws in, a short status log fills in (credentials checked, loading port data, opening the dashboard) and a progress bar runs while the dashboard opens.',
   ] },

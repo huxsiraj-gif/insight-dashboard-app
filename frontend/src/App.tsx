@@ -13,9 +13,9 @@ import { StatusBanners, Toaster } from './components/Feedback'
 import { TABS, TABS_FOR_KEYS, type Tab } from './pages'
 import { ACCENTS, ago, resolvedMode, toast, usePrefs, type Prefs } from './prefs'
 import { LoginArt } from './components/LoginArt'
-import { Home, Welcome, type WelcomeChip } from './components/Home'
+import { Home, Welcome, type Readout, type WelcomeChip } from './components/Home'
 import { Search, type SearchItem } from './components/Search'
-import { fmt } from './format'
+import { fmt, pct } from './format'
 
 const ICONS: Record<Tab, string> = {
   'Port operations': 'ship', 'Our ports': 'anchor', 'Traffic & throughput': 'bars', 'Traffic forecast': 'trend', 'Performance targets': 'target',
@@ -175,6 +175,7 @@ function Dashboard({ canLogout, onLogout, me, onSignedOut }: { canLogout: boolea
   useEffect(() => { if (!home) sessionStorage.setItem('insight:home', 'seen') }, [home])
   const [welcome, setWelcome] = useState(false)
   const [chips, setChips] = useState<WelcomeChip[]>([])
+  const [readouts, setReadouts] = useState<Readout[]>([])
   const leftHome = useCallback(() => {
     if (localStorage.getItem('insight:welcome') === 'off' || sessionStorage.getItem('insight:welcome')) return
     sessionStorage.setItem('insight:welcome', 'shown'); setWelcome(true)
@@ -216,6 +217,23 @@ function Dashboard({ canLogout, onLogout, me, onSignedOut }: { canLogout: boolea
       setChips(out)
     }).catch(() => {})
   }, [welcome, id, cfg, ps])
+
+  // live readouts for Home: the latest month of the open table
+  useEffect(() => {
+    if (!home || !id || !cfg || !ps) return
+    api.port(id, { filters: cfg.filters, period: 'month', roles: ps.roles, berths: ps.berths, cleaning: cfg.cleaning }).then((r) => {
+      const out: Readout[] = []
+      for (const key of ['calls', 'teu', 'tonnes', 'turn_cont_h']) {
+        const k = r.kpis.find((x) => x.key === key)
+        if (!k || k.last == null) continue
+        const value = k.unit === 'h' ? (k.last >= 48 ? `${(k.last / 24).toFixed(1)} d` : `${fmt(k.last)} h`) : fmt(k.last)
+        const tone = k.change == null || k.up_good == null ? undefined : (k.change >= 0) === k.up_good ? 'good' as const : 'bad' as const
+        out.push({ label: key === 'turn_cont_h' ? 'Container port time' : k.label, value,
+          sub: `${k.last_label}${k.change != null ? ` · ${pct(k.change)} on last month` : ''}`, tone })
+      }
+      setReadouts(out)
+    }).catch(() => setReadouts([]))
+  }, [home, id, cfg, ps])
 
   // general analysis: only when a page needs it, and only once per settings change
   const key = id && cfg ? `${id}|${tick}|${JSON.stringify(cfg)}` : ''
@@ -302,7 +320,7 @@ function Dashboard({ canLogout, onLogout, me, onSignedOut }: { canLogout: boolea
     ...(canLogout ? [{ id: 'a-out', label: 'Sign out', group: 'Actions', icon: 'logout', keys: 'log out', run: () => signOut() }] : []),
   ]
   const signOut = () => { if (confirm('Sign out of MPL Port Insights?')) { toast('Signed out', 'info'); sessionStorage.removeItem('insight:home'); onLogout() } }
-  if (home) return (<><Toaster />{searching && <Search items={searchItems} onClose={() => setSearching(false)} />}<Home name={me && canLogout && !me.shared ? me.name : null} go={go} onLogout={canLogout ? signOut : null}
+  if (home) return (<><Toaster />{searching && <Search items={searchItems} onClose={() => setSearching(false)} />}<Home name={me && canLogout && !me.shared ? me.name : null} go={go} readouts={readouts} onLogout={canLogout ? signOut : null}
     role={me && canLogout ? (me.shared ? 'Shared password' : me.role_label) : null} /></>)
 
   return (

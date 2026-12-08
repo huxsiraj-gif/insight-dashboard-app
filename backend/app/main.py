@@ -168,7 +168,7 @@ def _describe(meta: dict) -> dict:
             "preview": records(conv, 20), "duplicates": int(df.duplicated().sum())}
 
 
-APP_VERSION = "2.19.0"
+APP_VERSION = "2.20.0"
 STARTED = time.time()
 
 

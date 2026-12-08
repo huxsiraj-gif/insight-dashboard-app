@@ -20,27 +20,58 @@ function greeting() {
   return h < 12 ? 'Good morning' : h < 17 ? 'Good afternoon' : 'Good evening'
 }
 
-export function Home({ name, role, go, onLogout }: { name: string | null; role: string | null; go: (t: Tab) => void; onLogout: (() => void) | null }) {
+/** A live figure on Home: the latest period of the open table. */
+export type Readout = { label: string; value: string; sub: string; tone?: 'good' | 'bad' }
+
+function Clock() {
+  const [now, setNow] = useState(() => new Date())
+  useEffect(() => { const t = setInterval(() => setNow(new Date()), 15000); return () => clearInterval(t) }, [])
+  return (
+    <div className="hm-clock" aria-hidden="true">
+      <b>{now.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}</b>
+      <span>{now.toLocaleDateString([], { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric' })}</span>
+    </div>
+  )
+}
+
+export function Home({ name, role, go, onLogout, readouts = [] }:
+  { name: string | null; role: string | null; go: (t: Tab) => void; onLogout: (() => void) | null; readouts?: Readout[] }) {
   const first = name?.split(/\s+/)[0]
   return (
-    <div className="home">
+    <div className="home v2">
+      <div className="hm-grid-bg" aria-hidden="true" />
       <div className="home-glow" aria-hidden="true" />
-      <header className="home-head">
-        <div className="auth-logo"><img src="/favicon.svg" alt="" width={46} height={46} /></div>
-        <h1>MPL Port Insights</h1>
-        <p className="home-org">Maldives Ports Limited</p>
-        <p className="home-hello">{greeting()}{first ? <>, <b>{first}</b></> : ''}</p>
+      <header className="hm-top">
+        <div className="hm-brand">
+          <span className="hm-logo"><img src="/favicon.svg" alt="" width={30} height={30} /></span>
+          <span><b>MPL Port Insights</b><small>Maldives Ports Limited</small></span>
+        </div>
+        <Clock />
       </header>
-      <nav className="home-grid" aria-label="Sections">
+
+      <section className="hm-hero">
+        <span className="hm-kicker"><i />Console online</span>
+        <h1>{greeting()}{first ? <>, <em>{first}</em></> : ''}.</h1>
+        <p>Pick a module below, press <kbd>1</kbd>–<kbd>9</kbd> to jump, or <kbd>Ctrl</kbd> <kbd>K</kbd> to search.</p>
+        {readouts.length > 0 && (
+          <div className="hm-readouts">
+            {readouts.map((r) => (
+              <div key={r.label} className="hm-readout">
+                <span>{r.label}</span><b>{r.value}</b><small className={r.tone}>{r.sub}</small>
+              </div>))}
+          </div>)}
+      </section>
+
+      <nav className="hm-modules" aria-label="Sections">
         {CARDS.map((c, i) => (
-          <button key={c.tab} className="home-card" style={{ ['--hue' as string]: c.hue, animationDelay: `${i * 40}ms` }} onClick={() => go(c.tab)}>
-            <span className="home-icon"><Icon name={c.icon} size={30} /></span>
-            <b>{c.tab}</b>
-            <span className="home-text">{c.text}</span>
-            <span className="home-go"><Icon name="arrow" size={16} /></span>
+          <button key={c.tab} className="hm-mod" style={{ ['--hue' as string]: c.hue, animationDelay: `${120 + i * 35}ms` }} onClick={() => go(c.tab)}>
+            <span className="hm-num">{String(i + 1).padStart(2, '0')}</span>
+            <span className="hm-icon"><Icon name={c.icon} size={22} /></span>
+            <span className="hm-txt"><b>{c.tab}</b><small>{c.text}</small></span>
+            <span className="hm-go"><Icon name="arrow" size={16} /></span>
           </button>))}
       </nav>
-      <p className="home-hint">Choose a section to start · press 1–9 to jump</p>
+
       <footer className="home-bar">
         <span className="home-user"><span className="home-avatar">{(first ?? role ?? 'G')[0].toUpperCase()}</span>
           <span><b>{name ?? role ?? 'Guest'}</b>{name && role && <small>{role}</small>}</span></span>
