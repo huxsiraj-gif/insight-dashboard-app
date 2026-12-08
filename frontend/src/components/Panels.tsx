@@ -187,7 +187,7 @@ function Combine({ id, datasets, onCreated }: { id: string; datasets: Dataset[];
 }
 
 // ------------------------------------------------------------------ ask Claude
-type Msg = { role: 'user' | 'assistant'; content: string; trace?: string }
+type Msg = { role: 'user' | 'assistant'; content: string; tools?: string[]; error?: boolean; at: Date }
 const SUGGEST = (m: string, seg: string | null) => [
   `Which ${seg ?? 'port'} grew fastest in ${m} over the last 3 months?`,
   `What was total ${m} by quarter, by port?`,
@@ -221,39 +221,91 @@ export function AskView({ id, cfg }: { id: string; cfg: Config }) {
   const [msgs, setMsgs] = useState<Msg[]>([])
   const [q, setQ] = useState('')
   const [busy, setBusy] = useState(false)
-  const end = useRef<HTMLDivElement>(null)
+  const log = useRef<HTMLDivElement>(null)
+  const box = useRef<HTMLTextAreaElement>(null)
   useEffect(() => { setMsgs([]) }, [id])
-  useEffect(() => { end.current?.scrollIntoView({ behavior: 'smooth' }) }, [msgs, busy])
+  useEffect(() => { const el = log.current; if (el) el.scrollTo({ top: el.scrollHeight, behavior: 'smooth' }) }, [msgs, busy])
   const send = async (question: string) => {
     if (!question.trim() || busy) return
     const history = msgs.map(({ role, content }) => ({ role, content }))
-    setMsgs([...msgs, { role: 'user', content: question }]); setQ(''); setBusy(true)
+    setMsgs([...msgs, { role: 'user', content: question, at: new Date() }]); setQ(''); setBusy(true)
     try {
       const r = await api.ask(id, question, cfg, history)
-      const trace = r.trace.length ? `${r.trace.length} data quer${r.trace.length > 1 ? 'ies' : 'y'}: ${r.trace.map((t) => t.tool).join(', ')}` : undefined
-      setMsgs((m) => [...m, { role: 'assistant', content: r.answer, trace }])
+      setMsgs((m) => [...m, { role: 'assistant', content: r.answer, tools: r.trace.map((t) => t.tool), at: new Date() }])
     } catch (e) {
-      setMsgs((m) => [...m, { role: 'assistant', content: `⚠ ${(e as Error).message}` }])
-    } finally { setBusy(false) }
+      setMsgs((m) => [...m, { role: 'assistant', content: (e as Error).message, error: true, at: new Date() }])
+    } finally { setBusy(false); box.current?.focus() }
   }
+  const asked = msgs.filter((m) => m.role === 'user').length
+  const queries = msgs.reduce((n, m) => n + (m.tools?.length ?? 0), 0)
+  const time = (d: Date) => d.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
   return (
-    <div className="card">
-      <header><h2>Ask Claude about port operations</h2><span className="muted small">answers use exact figures computed on the server</span></header>
-      <div className="chat">
-        {!msgs.length && <div className="chips">{SUGGEST(cfg.measure, cfg.segment_col).map((s) =>
-          <button key={s} className="chip" onClick={() => send(s)}>{s}</button>)}</div>}
-        {msgs.map((m, i) => (
-          <div key={i} className={`msg ${m.role}`}>
-            {m.role === 'assistant' ? renderMd(m.content) : m.content}
-            {m.trace && <div className="small muted" style={{ marginTop: 6 }}>{m.trace}</div>}
-          </div>))}
-        {busy && <div className="msg assistant muted">Analysing…</div>}
-        <div ref={end} />
-        <form style={{ display: 'flex', gap: 8 }} onSubmit={(e) => { e.preventDefault(); send(q) }}>
-          <input value={q} onChange={(e) => setQ(e.target.value)} placeholder={`e.g. Which month had the highest ${cfg.measure}, and at which port?`} />
-          <button className="primary" disabled={busy || !q.trim()}>Ask</button>
+    <div className="ak">
+      <section className="ak-hero">
+        <div className="ak-id">
+          <span className="ak-orb" aria-hidden><Icon name="chat" size={20} /></span>
+          <div>
+            <div className="ak-kicker">Ask Claude · analyst console</div>
+            <h2>Ask about port operations</h2>
+            <p>Questions in plain English. Claude queries your data on the server, so every figure in an answer is computed exactly, never guessed.</p>
+          </div>
+        </div>
+        <div className="ak-reads">
+          <div><b>{cfg.measure}</b><span>measure</span></div>
+          <div><b>{cfg.segment_col ?? 'none'}</b><span>split by</span></div>
+          <div><b>{asked}</b><span>questions</span></div>
+          <div><b>{queries}</b><span>data queries</span></div>
+        </div>
+      </section>
+
+      <section className="card ak-chat">
+        <header className="ak-bar">
+          <span className="ak-live"><i className={busy ? 'on' : ''} />{busy ? 'Analysing' : 'Ready'}</span>
+          {msgs.length > 0 && <button className="ghost ak-new" onClick={() => setMsgs([])} disabled={busy}>New conversation</button>}
+        </header>
+
+        <div className="ak-log" aria-live="polite" ref={log}>
+          {!msgs.length && (
+            <div className="ak-empty">
+              <div className="ak-empty-h">Try one of these</div>
+              <div className="ak-sugs">
+                {SUGGEST(cfg.measure, cfg.segment_col).map((s, i) => (
+                  <button key={s} className="ak-sug" onClick={() => send(s)}>
+                    <span className="ak-n">{String(i + 1).padStart(2, '0')}</span>
+                    <span className="ak-t">{s}</span>
+                    <Icon name="arrow" size={15} />
+                  </button>))}
+              </div>
+            </div>)}
+          {msgs.map((m, i) => (
+            <div key={i} className={`ak-msg ${m.role}${m.error ? ' err' : ''}`}>
+              <div className="ak-who">
+                <span>{m.role === 'user' ? 'You' : 'Claude'}</span>
+                <time>{time(m.at)}</time>
+              </div>
+              <div className="ak-body">{m.role === 'assistant' && !m.error ? renderMd(m.content) : m.content}</div>
+              {m.tools && m.tools.length > 0 && (
+                <div className="ak-trace">
+                  <span>{m.tools.length} data quer{m.tools.length > 1 ? 'ies' : 'y'}</span>
+                  {m.tools.map((t, j) => <code key={j}>{t}</code>)}
+                </div>)}
+            </div>))}
+          {busy && (
+            <div className="ak-msg assistant ak-wait">
+              <div className="ak-who"><span>Claude</span></div>
+              <div className="ak-body"><span className="ak-dots"><i /><i /><i /></span> Querying your data…</div>
+            </div>)}
+        </div>
+
+        <form className="ak-input" onSubmit={(e) => { e.preventDefault(); send(q) }}>
+          <textarea ref={box} rows={1} value={q} onChange={(e) => setQ(e.target.value)}
+            onKeyDown={(e) => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); send(q) } }}
+            aria-label="Your question"
+            placeholder={`e.g. Which month had the highest ${cfg.measure}, and at which port?`} />
+          <button className="primary ak-send" disabled={busy || !q.trim()} aria-label="Ask"><Icon name="arrow" size={18} /></button>
         </form>
-      </div>
+        <div className="ak-hint"><kbd>Enter</kbd> to ask · <kbd>Shift</kbd> + <kbd>Enter</kbd> for a new line</div>
+      </section>
     </div>
   )
 }

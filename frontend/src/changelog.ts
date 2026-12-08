@@ -1,5 +1,8 @@
 // What's new, newest first. Shown in Settings → About.
 export const CHANGELOG: { version: string; date: string; items: string[] }[] = [
+  { version: '2.25.0', date: '2026-12-08', items: [
+    'Ask Claude is restyled as an analyst console: a header panel showing the measure and split in use and how many questions and data queries this conversation has made; suggested questions as numbered cards; your questions and Claude’s answers as labelled, timestamped messages, with tables in answers laid out cleanly and the data queries behind each answer shown as tags; an animated “Querying your data…” indicator; a New conversation button; and a larger question box (Enter to ask, Shift + Enter for a new line).',
+  ] },
   { version: '2.24.0', date: '2026-12-08', items: [
     'Port data is restyled: a console panel for the table in use (records, columns, last update and row key as readouts) with the cleaning steps shown as a pipeline from rows loaded to rows analysed; a rows toolbar with search, a row count and page buttons; column headings that stay in view and show each column’s type; numbers in a monospaced font; and upload history as a list of cards with added, updated, unchanged and deleted tags.',
   ] },
