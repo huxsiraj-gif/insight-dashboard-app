@@ -47,6 +47,9 @@ IMPORT_NAME = re.compile(r"discharg|import|unload|\bin\b|landed", re.I)
 EXPORT_NAME = re.compile(r"load(ed|ing)?\b(?<!unload)|export|\bout\b|shipped", re.I)
 
 
+# a vessel with fewer TEU than this is a non-container vessel carrying a few boxes beside its freight tonnes
+CONTAINER_MIN_TEU = 10
+
 def _words(name: str) -> str:
     """Column names from other systems often use underscores ("Unload_TEUS"): read them as spaces."""
     return re.sub(r"_+", " ", str(name))
@@ -196,12 +199,13 @@ def frame(df: pd.DataFrame, roles: dict) -> pd.DataFrame:
     if "calls" not in f and per_call:
         f["calls"] = 1.0
     # one row per voyage with both TEU and tonnes: container vessels are measured in TEU (unload + load),
-    # non-container vessels in freight tonnes, so the two are analysed apart
+    # non-container vessels in freight tonnes (FT), so the two are analysed apart. A non-container vessel
+    # carries FT and may also carry a few boxes (under CONTAINER_MIN_TEU), so it is classed by its TEU.
     if per_call and "teu" in f and "tonnes" in f:
-        cont = f["teu"].fillna(0) > 0
-        if "boxes" in f:
-            cont |= f["boxes"].fillna(0) > 0
-        f["cargo_class"] = pd.Series(np.where(cont, "Containerised", np.where(f["tonnes"].fillna(0) > 0,
+        teu = f["teu"].fillna(0)
+        cont = teu >= CONTAINER_MIN_TEU
+        other = (f["tonnes"].fillna(0) > 0) | (teu > 0)
+        f["cargo_class"] = pd.Series(np.where(cont, "Containerised", np.where(other,
                                      "Non-containerised", "No cargo recorded")), index=f.index).astype("string")
     src = f["port"] if "port" in f else f["terminal"] if "terminal" in f else None
     if src is not None:

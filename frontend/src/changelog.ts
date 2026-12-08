@@ -1,5 +1,8 @@
 // What's new, newest first. Shown in Settings → About.
 export const CHANGELOG: { version: string; date: string; items: string[] }[] = [
+  { version: '2.4.2', date: '2026-12-08', items: [
+    'A vessel with fewer than 10 TEU is now counted as non-container: non-container vessels carry freight tonnes and may carry a few boxes. Container vessels are those with 10 TEU or more.',
+  ] },
   { version: '2.4.1', date: '2026-12-08', items: [
     'Vessel agent column recognised: volumes and calls by agent, and how much the top agents handle.',
     'Container vessels (TEU, unload + load) and non-container vessels (freight tonnes) are analysed separately: calls, TEU per container call, tonnes per non-container call and median port time for each, plus a “Cargo class” breakdown.',
