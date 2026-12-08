@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { api, type Analysis, type AuthStatus, type User, type Config, type Dataset, type DatasetDetail, type ImportPreview } from './api'
 import { ImportDialog } from './components/ImportDialog'
 import { AskView, DataView, HistoryView, StatsView } from './components/Panels'
@@ -250,6 +250,45 @@ function Dashboard({ canLogout, onLogout, me, onSignedOut }: { canLogout: boolea
   }, [id, cfg, tab, key, aKey])
 
   const go = useCallback((t: Tab) => { setTab(t); setHome((h) => { if (h) leftHome(); return false }); setNavOpen(false); window.scrollTo(0, 0) }, [leftHome])
+
+  // phone and browser Back button: each page (and Home) is a history entry, and an open
+  // menu, search, dialog or welcome window is closed by Back before leaving the page
+  const view = home ? 'home' : tab
+  const overlay = navOpen || searching || outAsk || welcome
+  const popping = useRef(false)      // the change came from Back/Forward: do not record it again
+  const skipPop = useRef(false)      // we stepped back ourselves to drop an overlay entry
+  const overlayRef = useRef(overlay)
+  const viewRef = useRef(view); viewRef.current = view
+  useEffect(() => {
+    if (popping.current) { popping.current = false; return }
+    const st = window.history.state as { v?: string; o?: number } | null
+    // leaving a page from an open menu or search: the new page takes the place of that overlay entry
+    if (st?.v === undefined || st.o) window.history.replaceState({ v: view }, '')
+    else if (st.v !== view) window.history.pushState({ v: view }, '')
+  }, [view])
+  useEffect(() => {
+    const was = overlayRef.current; overlayRef.current = overlay
+    const st = window.history.state as { v?: string; o?: number } | null
+    if (overlay && !was && !st?.o) window.history.pushState({ v: view, o: 1 }, '')
+    else if (!overlay && was && st?.o) { skipPop.current = true; window.history.back() }
+  }, [overlay]) // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => {
+    const onPop = (e: PopStateEvent) => {
+      if (skipPop.current) { skipPop.current = false; return }
+      if (overlayRef.current) {
+        overlayRef.current = false
+        setNavOpen(false); setSearching(false); setOutAsk(false); setWelcome(false)
+      }
+      const v = (e.state as { v?: string } | null)?.v
+      if (!v || v === viewRef.current) return
+      popping.current = true
+      if (v === 'home') setHome(true)
+      else if ((TABS as readonly string[]).includes(v)) { setTab(v as Tab); setHome(false) }
+      window.scrollTo(0, 0)
+    }
+    window.addEventListener('popstate', onPop)
+    return () => window.removeEventListener('popstate', onPop)
+  }, [])
 
   // keyboard shortcuts: 1–9 pages, "," settings, "?" help, "d" light/dark
   useEffect(() => {

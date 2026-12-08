@@ -1,5 +1,8 @@
 // What's new, newest first. Shown in Settings → About.
 export const CHANGELOG: { version: string; date: string; items: string[] }[] = [
+  { version: '2.45.0', date: '2026-12-08', items: [
+    'The phone’s Back button now works inside the app. Back returns to the page you were on before, step by step, and closes an open menu, search or dialog first, instead of closing the app. From Home, Back leaves the app as usual. The browser’s Back and Forward buttons work the same way.',
+  ] },
   { version: '2.44.0', date: '2026-12-08', items: [
     'Ask Claude: when the server has no Anthropic API key yet, the page now says so up front (status “Not set up”) and explains how an administrator switches it on in Render, instead of showing an error after you ask a question.',
   ] },
