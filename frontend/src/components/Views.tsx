@@ -31,28 +31,68 @@ export function Kpis({ a }: { a: Analysis }) {
 }
 
 export function Insights({ a }: { a: Analysis }) {
+  const fired = a.alerts.filter((x) => x.fired)
+  const n = a.insights.length + fired.length
   return (
     <div className="card">
-      <header><h2>Operational insights</h2><span className="muted small">generated from the current view</span></header>
-      <ul className="insights">
-        {a.insights.map((i, n) => <li key={n}><span className={`dot ${i.kind}`} />{i.text}</li>)}
-        {a.alerts.filter((x) => x.fired).map((x) => (
-          <li key={x.id}><span className="dot bad" /><b>Alert:</b>&nbsp;{x.name}</li>
-        ))}
-      </ul>
+      <header><h2>Operational insights</h2><span className="muted small">{n} signal{n === 1 ? '' : 's'} from the current view</span></header>
+      <div className="tt-feed">
+        {fired.map((x) => (
+          <div key={x.id} className="tt-sig bad"><span className="tt-sig-k">alert</span><p>{x.name}</p></div>))}
+        {a.insights.map((i, k) => (
+          <div key={k} className={`tt-sig ${i.kind}`}>
+            <span className="tt-sig-k">{i.kind === 'good' ? 'up' : i.kind === 'bad' ? 'down' : i.kind === 'warn' ? 'watch' : 'note'}</span>
+            <p>{i.text}</p></div>))}
+        {!n && <p className="muted small">Nothing notable in the current view.</p>}
+      </div>
     </div>
   )
 }
 
+function Spark({ data }: { data: (number | null)[] }) {
+  const v = data.filter((x): x is number => x != null)
+  if (v.length < 3) return null
+  const lo = Math.min(...v), hi = Math.max(...v), r = hi - lo || 1
+  const pts = v.map((x, i) => [(i / (v.length - 1)) * 300, 70 - ((x - lo) / r) * 60] as const)
+  const d = pts.map(([x, y], i) => `${i ? 'L' : 'M'}${x.toFixed(1)},${y.toFixed(1)}`).join(' ')
+  const [ex, ey] = pts[pts.length - 1]
+  return (
+    <svg className="tt-spark" viewBox="0 0 300 76" preserveAspectRatio="none" aria-hidden>
+      <defs><linearGradient id="tt-sf" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stopColor="#38bdf8" stopOpacity=".35" /><stop offset="1" stopColor="#38bdf8" stopOpacity="0" /></linearGradient></defs>
+      <path d={`${d} L300,76 L0,76 Z`} fill="url(#tt-sf)" />
+      <path d={d} fill="none" stroke="#7dd3fc" strokeWidth="2" vectorEffect="non-scaling-stroke" />
+      <circle cx={ex} cy={ey} r="4" fill="#f1f6ff" stroke="#38bdf8" strokeWidth="2" vectorEffect="non-scaling-stroke" />
+    </svg>)
+}
+
 export function Overview({ a }: { a: Analysis }) {
   const hasTarget = a.trend.some((p) => p.target != null)
+  const k = a.kpis, m = a.config.measure
+  const b = a.breakdown
+  const top = b?.rows[0]?.value ?? 0
+  const arrow = (v: number | null | undefined) => v == null ? '' : v >= 0 ? '▲ ' : '▼ '
   return (
-    <>
-      <Kpis a={a} />
+    <div className="tt">
+      <section className="tt-hero">
+        <div className="tt-id">
+          <div className="tt-kicker">Traffic &amp; throughput · traffic deck</div>
+          <h2><b>{fmt(k.total)}</b> <span>total {m}</span></h2>
+          <p>{k.rows.toLocaleString()} records{k.first_label ? ` · ${k.first_label} – ${k.last_label}` : ''} · by {a.config.period}</p>
+          {k.spark && <Spark data={k.spark} />}
+        </div>
+        <div className="tt-reads">
+          {k.last_label && <div className={tone(k.change)}><b>{fmt(k.last)}</b><span>latest · {k.last_label}</span><em>{arrow(k.change)}{pct(k.change)} vs previous</em></div>}
+          {k.yoy != null && <div className={tone(k.yoy)}><b>{arrow(k.yoy)}{pct(k.yoy)}</b><span>vs same period last year</span><em>year over year</em></div>}
+          {a.forecast && <div className={tone(a.forecast.next_change)}><b>{fmt(k.forecast_total)}</b><span>forecast · next {a.config.horizon}</span><em>{arrow(a.forecast.next_change)}{pct(a.forecast.next_change)} next period</em></div>}
+          {k.attainment != null
+            ? <div className={k.attainment >= 1 ? 'good' : 'bad'}><b>{share(k.attainment)}</b><span>target {a.targets?.ytd.year ?? ''}</span><em>{k.attainment >= 1 ? 'on or above target' : 'below target'}</em></div>
+            : <div><b>{fmt(k.mean)}</b><span>average {m}</span><em>median {fmt(k.median)}</em></div>}
+        </div>
+      </section>
       {a.trend.length > 0 && (
         <div className="card">
           <header>
-            <h2>{a.config.measure} by {a.config.period}</h2>
+            <h2>{m} by {a.config.period}</h2>
             <Legend items={[['Actual', C.actual, 'line'], ...(a.forecast ? [['Forecast', C.forecast, 'dash'] as [string, string, 'dash']] : []),
               ...(hasTarget ? [['Target', C.target, 'dash'] as [string, string, 'dash']] : [])]} />
           </header>
@@ -60,30 +100,36 @@ export function Overview({ a }: { a: Analysis }) {
         </div>
       )}
       <Insights a={a} />
-      {a.breakdown && (
+      {b && (
         <div className="cols">
-          <div className="card"><header><h2>By {a.breakdown.column}</h2><span className="muted small">{a.breakdown.count} values</span></header>
-            <BreakdownChart b={a.breakdown} /></div>
-          {a.breakdown.rows[0]?.share != null && (
+          <div className="card"><header><h2>By {b.column}</h2><span className="muted small">{b.count} value{b.count === 1 ? '' : 's'}</span></header>
+            <BreakdownChart b={b} /></div>
+          {b.rows[0]?.share != null && (
             <div className="card"><header><h2>Traffic concentration (Pareto)</h2><span className="muted small">share and cumulative share</span></header>
-              <Pareto b={a.breakdown} /></div>
+              <Pareto b={b} /></div>
           )}
-          {a.breakdown.trend.length > 1 && (
-            <div className="card"><header><h2>{a.breakdown.column} over time</h2><span className="muted small">top {a.breakdown.trend_keys.length}</span></header>
-              <SegmentTrend rows={a.breakdown.trend} keys={a.breakdown.trend_keys} /></div>
+          {b.trend.length > 1 && (
+            <div className="card"><header><h2>{b.column} over time</h2><span className="muted small">top {b.trend_keys.length}</span></header>
+              <SegmentTrend rows={b.trend} keys={b.trend_keys} /></div>
           )}
           <div className="card">
-            <header><h2>{a.breakdown.column} table</h2></header>
-            <div className="scroll"><table>
-              <thead><tr><th>{a.breakdown.column}</th><th>Value</th><th>Share</th><th>Last period</th></tr></thead>
-              <tbody>{a.breakdown.rows.map((r) => (
-                <tr key={r.name}><td>{r.name}</td><td>{fmt(r.value, false)}</td><td>{share(r.share)}</td>
-                  <td className={tone(r.growth)}>{pct(r.growth)}</td></tr>))}</tbody>
-            </table></div>
+            <header><h2>{b.column} ranking</h2><span className="muted small">value, share and change in the last period</span></header>
+            <div className="tt-rank">
+              {b.rows.map((r, i) => (
+                <div key={r.name} className="tt-rrow">
+                  <span className="tt-rn">{String(i + 1).padStart(2, '0')}</span>
+                  <div className="tt-rmain">
+                    <div className="tt-rtop"><span title={r.name}>{r.name}</span><b>{fmt(r.value, false)}</b></div>
+                    <span className="tt-rbar"><i style={{ width: `${top ? Math.max(1, ((r.value ?? 0) / top) * 100) : 0}%` }} /></span>
+                  </div>
+                  <span className="tt-rshare">{share(r.share)}</span>
+                  <span className={`tt-rchg ${tone(r.growth) ?? ''}`}>{arrow(r.growth)}{pct(r.growth)}</span>
+                </div>))}
+            </div>
           </div>
         </div>
       )}
-    </>
+    </div>
   )
 }
 

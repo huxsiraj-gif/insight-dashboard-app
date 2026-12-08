@@ -1,5 +1,8 @@
 // What's new, newest first. Shown in Settings → About.
 export const CHANGELOG: { version: string; date: string; items: string[] }[] = [
+  { version: '2.31.0', date: '2026-12-08', items: [
+    'Traffic & throughput is restyled as a traffic deck: a header panel with the total in large figures, the records and date range, a glowing sparkline of the trend, and readouts for the latest period, the change on last year, the forecast and the target (or the average when there is no target). Operational insights are now a grid of signal cards tagged up, down, watch, note or alert, and the breakdown table is a ranking with a bar for each value, its share and its change in the last period.',
+  ] },
   { version: '2.30.0', date: '2026-12-08', items: [
     'Traffic forecast is restyled as an outlook: a header panel with the next period’s forecast and its change, the total for the forecast horizon, the model’s accuracy and the number of unusual periods, beside a column for each coming period showing its forecast and 95% range. Unusual periods are listed as tags under the chart, models are ranked by accuracy with bars and an “in use” badge, and the forecast table shows each period’s range as a bar.',
   ] },
