@@ -279,7 +279,7 @@ function Sizes({ z, labels, period }: { z: PortSizes; labels: string[]; period: 
   const dirs = z.dirs.filter((d) => d !== 'total' || z.dirs.length === 1)
   return (
     <div className="card">
-      <header><h2>Containers by size</h2><span className="muted small">{fmt(z.total, false)} boxes</span></header>
+      <header><h2>Containers by size</h2><span className="muted small">{fmt(z.total, false)} boxes{z.container_only ? ' · container vessels' : ''}</span></header>
       {data.length > 1 && (<>
         <Legend items={sizes.map((s, i) => [s, SERIES[i % SERIES.length]])} />
         <ResponsiveContainer width="100%" height={260}>
@@ -291,7 +291,7 @@ function Sizes({ z, labels, period }: { z: PortSizes; labels: string[]; period: 
             {sizes.map((s, i) => <Bar key={s} dataKey={s} name={s} stackId="size" fill={SERIES[i % SERIES.length]} isAnimationActive={false} />)}
           </BarChart>
         </ResponsiveContainer>
-        <p className="small muted">Boxes of each size by {period}, unloaded and loaded together.</p>
+        <p className="small muted">Boxes of each size by {period}, unloaded and loaded together{z.container_only ? ', on container vessels (10 TEU or more)' : ''}.</p>
       </>)}
       <table>
         <thead><tr><th>Size</th>{dirs.map((d) => <th key={d}>{DIR_LABEL[d]}</th>)}{dirs.length > 1 && <th>Total</th>}<th>Share of boxes</th></tr></thead>

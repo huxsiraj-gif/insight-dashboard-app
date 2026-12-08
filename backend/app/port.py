@@ -413,7 +413,10 @@ def _sizes(df: pd.DataFrame, f: pd.DataFrame, roles: dict, period: str, periods:
         return None
     sizes = sorted({size for size, _ in cols})
     dirs = [d for d in ("unload", "load", "total") if any(k[1] == d for k in cols)]
-    vals = {k: _sum(df, v) for k, v in cols.items()}
+    # with container and non-container vessels in one table, only container vessels' boxes are counted
+    only = "cargo_class" in f
+    keep = f["cargo_class"] == "Containerised" if only else pd.Series(True, index=f.index)
+    vals = {k: _sum(df, v).where(keep.fillna(False)) for k, v in cols.items()}
     rows = []
     for size in sizes:
         row: dict = {"size": size}
@@ -433,7 +436,7 @@ def _sizes(df: pd.DataFrame, f: pd.DataFrame, roles: dict, period: str, periods:
             per_size = sum((v.fillna(0) for (sz, _), v in vals.items() if sz == size), pd.Series(0.0, index=f.index))
             g = per_size[dated].groupby(pr).sum()
             series[size] = [A.fnum(float(g.get(p, 0.0))) if p in g.index else None for p in periods]
-    return {"rows": rows, "dirs": dirs, "series": series, "total": A.fnum(total) if total else None}
+    return {"rows": rows, "dirs": dirs, "series": series, "total": A.fnum(total) if total else None, "container_only": only}
 
 
 def _role_options(types: dict, df: pd.DataFrame) -> dict:
@@ -612,7 +615,7 @@ def _size_insight(r: dict, period: str, add) -> None:
     z = r.get("sizes")
     if not z or not z.get("total"):
         return
-    add("info", "Containers by size: " + ", ".join(f"{x['size']} " + ("under 1%" if 0 < x["share"] < 0.005 else f"{x['share']:.0%}")
+    add("info", ("Containers by size on container vessels: " if z.get("container_only") else "Containers by size: ") + ", ".join(f"{x['size']} " + ("under 1%" if 0 < x["share"] < 0.005 else f"{x['share']:.0%}")
                                        for x in z["rows"] if x.get("share") is not None)
         + f" of {z['total']:,.0f} boxes.")
     s40 = z["series"].get("40ft")

@@ -100,7 +100,7 @@ def test_voyage_file_with_underscored_columns():
     assert "Container vessels: 1 calls, 960 TEU" in text and "Non-container vessels: 1 calls, 450 freight tonnes" in text
     z = {x["size"]: x for x in r["sizes"]["rows"]}
     assert z["20ft"]["unload"] == 300 and z["20ft"]["load"] == 280 and z["40ft"]["unload"] == 100 and z["40ft"]["load"] == 90
-    assert r["sizes"]["series"]["20ft"] == [580] and "Containers by size: 20ft 75%, 40ft 25%" in text
+    assert r["sizes"]["series"]["20ft"] == [580] and "Containers by size on container vessels: 20ft 75%, 40ft 25%" in text
     assert r["roles"]["agent"] == "agent_name"
     assert [x["name"] for x in next(b for b in r["breakdowns"] if b["by"] == "agent")["rows"]] == ["MSSC", "Lily Shipping"]
 
@@ -112,6 +112,7 @@ def test_non_container_vessel_with_a_few_boxes():
         "arrival_at": pd.to_datetime(["2026-02-02 06:00", "2026-02-05 06:00", "2026-02-06 06:00"]),
         "agent_name": ["MSSC", "Midsea", "Midsea"],
         "Non_cont_Unload_Freight_Ton": [0, 450, 300], "Unload_TEUS": [500, 0, 4], "Load_TEUS": [460, 0, 2],
+        "20_unload_unit": [300, 0, 4], "40_unload_unit": [100, 0, 0], "20_load_unit": [280, 0, 2], "40_load_unit": [90, 0, 0],
         "Throughput": [960, 0, 6],
         "departed_at": pd.to_datetime(["2026-02-07 06:00", "2026-02-07 18:00", "2026-02-08 06:00"]),
     })
@@ -123,3 +124,5 @@ def test_non_container_vessel_with_a_few_boxes():
     r = client.post("/api/datasets/voyages_feb/port", json={"period": "month"}).json()
     k = {x["key"]: x["value"] for x in r["kpis"]}
     assert k["cont_calls"] == 1 and k["noncont_calls"] == 2
+    z = {x["size"]: x for x in r["sizes"]["rows"]}
+    assert z["20ft"]["unload"] == 300 and z["20ft"]["load"] == 280   # the 6 boxes on the non-container vessel are left out
