@@ -1,5 +1,8 @@
 // What's new, newest first. Shown in Settings → About.
 export const CHANGELOG: { version: string; date: string; items: string[] }[] = [
+  { version: '2.22.0', date: '2026-12-08', items: [
+    'Settings is restyled: a section menu on the left with an icon and a short hint for each section (a scrolling strip on phones), Light, Dark and Match device as preview tiles, round colour swatches, switch-style toggles, About as status tiles, and What’s new as a release timeline (earlier releases fold away).',
+  ] },
   { version: '2.21.0', date: '2026-12-08', items: [
     'The Welcome window is restyled as a console briefing: numbered feature modules, the latest figures as readouts, quick-start keyboard shortcuts (Ctrl K, 1–9, Ctrl B, ?), a switch for “Don’t show this again” and a gradient Get started button.',
   ] },

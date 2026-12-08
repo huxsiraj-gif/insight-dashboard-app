@@ -1,3 +1,4 @@
+import { Icon } from './Icon'
 import { useEffect, useRef, useState } from 'react'
 import { api, type About, type Config, type Dataset, type DatasetDetail, type User } from '../api'
 import { MyAccount, UsersAdmin } from './Users'
@@ -19,6 +20,16 @@ interface Props {
 
 const SECTIONS = ['Port data', 'Column roles', 'Analysis', 'Appearance', 'Preferences', 'My account', 'Users', 'About'] as const
 type Section = typeof SECTIONS[number]
+const META: Record<Section, { icon: string; hint: string }> = {
+  'Port data': { icon: 'table', hint: 'Upload and choose tables' },
+  'Column roles': { icon: 'sliders', hint: 'Which column is which' },
+  'Analysis': { icon: 'stats', hint: 'KPIs, filters, cleaning' },
+  'Appearance': { icon: 'sun', hint: 'Mode, colours, numbers' },
+  'Preferences': { icon: 'gear', hint: 'Start page, period' },
+  'My account': { icon: 'user', hint: 'Name and password' },
+  'Users': { icon: 'user', hint: 'People and access' },
+  'About': { icon: 'help', hint: 'Version and what’s new' },
+}
 
 export function UploadDrop({ onFiles, busy }: { onFiles: (f: FileList | null) => void; busy: boolean }) {
   const ref = useRef<HTMLInputElement>(null)
@@ -41,6 +52,8 @@ export function UploadDrop({ onFiles, busy }: { onFiles: (f: FileList | null) =>
 export function SettingsView(p: Props) {
   const [sec, setSec] = useState<Section>(() => (sessionStorage.getItem('insight:settings') as Section) ?? 'Port data')
   useEffect(() => { sessionStorage.setItem('insight:settings', sec) }, [sec])
+  const rail = useRef<HTMLElement>(null)
+  useEffect(() => { rail.current?.querySelector('button.on')?.scrollIntoView({ block: 'nearest', inline: 'nearest' }) }, [sec])
   const dbLabel = p.db ? (p.db.dialect === 'postgresql' ? `PostgreSQL${p.db.host?.includes('supabase') ? ' (Supabase)' : ''}` : 'a local SQLite file') : '…'
   const isAdmin = p.me?.role === 'admin'
   const canEdit = p.me?.role !== 'viewer'
@@ -53,10 +66,17 @@ export function SettingsView(p: Props) {
   }, [])
   const needTable = <div className="card"><p className="muted" style={{ margin: 0 }}>Choose or upload a port data table first (Settings → Port data).</p></div>
   return (
-    <div className="settings">
-      <div className="segmented" role="tablist">
-        {shown.map((x) => <button key={x} role="tab" aria-selected={x === sec} className={x === sec ? 'on' : ''} onClick={() => setSec(x)}>{x}</button>)}
-      </div>
+    <div className="settings v2">
+      <nav ref={rail} className="set-rail" role="tablist" aria-label="Settings sections">
+        <span className="set-rail-label">Settings</span>
+        {shown.map((x) => (
+          <button key={x} role="tab" aria-selected={x === sec} className={x === sec ? 'on' : ''} onClick={() => setSec(x)}>
+            <span className="set-ic"><Icon name={META[x].icon} size={17} /></span>
+            <span><b>{x}</b><small>{META[x].hint}</small></span>
+          </button>))}
+      </nav>
+      <div className="set-body">
+      <header className="set-head"><span>Settings / {sec}</span></header>
 
       {sec === 'Port data' && (
         <div className="card">
@@ -91,13 +111,15 @@ export function SettingsView(p: Props) {
       {sec === 'Appearance' && (
         <div className="card">
           <header><h2>Appearance</h2></header>
-          <label>Mode
-            <div className="segmented">
+          <div className="set-field"><span>Mode</span>
+            <div className="mode-tiles">
               {(['system', 'light', 'dark'] as const).map((m) => (
-                <button key={m} className={p.prefs.mode === m ? 'on' : ''} onClick={() => p.setPrefs({ mode: m })}>
-                  {m === 'system' ? 'Match device' : m === 'light' ? 'Light' : 'Dark'}</button>))}
+                <button key={m} className={`mode-tile ${m} ${p.prefs.mode === m ? 'on' : ''}`} onClick={() => p.setPrefs({ mode: m })} aria-pressed={p.prefs.mode === m}>
+                  <span className="mode-mock" aria-hidden="true"><i /><em><u /><u /><u /></em></span>
+                  <b><Icon name={m === 'system' ? 'auto' : m === 'light' ? 'sun' : 'moon'} size={15} />{m === 'system' ? 'Match device' : m === 'light' ? 'Light' : 'Dark'}</b>
+                </button>))}
             </div>
-          </label>
+          </div>
           <label>Colour theme
             <div className="swatches">
               {ACCENTS.map((a) => (
@@ -117,7 +139,8 @@ export function SettingsView(p: Props) {
               <button className={p.prefs.numbers === 'full' ? 'on' : ''} onClick={() => p.setPrefs({ numbers: 'full' })}>Full (464,950)</button>
             </div>
           </label>
-          <label className="row"><input type="checkbox" checked={p.prefs.motion} onChange={(e) => p.setPrefs({ motion: e.target.checked })} />Animations</label>
+          <label className="row set-switch"><input type="checkbox" checked={p.prefs.motion} onChange={(e) => p.setPrefs({ motion: e.target.checked })} />
+            <span><b>Animations</b><small>Chart draw-in, pulsing markers and screen transitions</small></span></label>
         </div>
       )}
 
@@ -149,6 +172,7 @@ export function SettingsView(p: Props) {
       {sec === 'My account' && p.me && <MyAccount me={p.me} onLogout={p.onLogout} />}
       {sec === 'Users' && p.me && isAdmin && <UsersAdmin me={p.me} onSignedOut={p.onSignedOut} />}
       {sec === 'About' && <AboutCard />}
+      </div>
     </div>
   )
 }
@@ -162,7 +186,7 @@ function AboutCard() {
       <div className="card">
         <header><h2>About MPL Port Insights</h2><span className="badge">version {__APP_VERSION__}</span></header>
         <p className="muted small" style={{ margin: 0 }}>Port operations statistics, forecasts and decision support for Maldives Ports Limited.</p>
-        <dl className="about">
+        <dl className="about set-status">
           <dt>App version</dt><dd>{__APP_VERSION__}</dd>
           <dt>This build</dt><dd>{new Date(__BUILD_ID__).toLocaleString()}</dd>
           <dt>Server</dt><dd>{a ? `version ${a.version}${a.commit ? ` · commit ${a.commit.slice(0, 7)}` : ''} · running since ${new Date(a.started * 1000).toLocaleString()}` : '…'}</dd>
@@ -173,13 +197,22 @@ function AboutCard() {
         </dl>
       </div>
       <div className="card">
-        <header><h2>What's new</h2></header>
-        {CHANGELOG.map((c) => (
-          <div key={c.version}>
-            <b>{c.version}</b> <span className="small muted">{c.date}</span>
-            <ul style={{ margin: '4px 0 0', paddingLeft: 20 }}>{c.items.map((i) => <li key={i}>{i}</li>)}</ul>
-          </div>
-        ))}
+        <header><h2>What's new</h2><span className="small muted">{CHANGELOG.length} releases</span></header>
+        <ol className="set-timeline">
+          {CHANGELOG.slice(0, 8).map((c, i) => (
+            <li key={c.version} className={i === 0 ? 'latest' : ''}>
+              <div className="set-ver"><b>v{c.version}</b><span>{c.date}</span>{i === 0 && <em>latest</em>}</div>
+              <ul>{c.items.map((x) => <li key={x}>{x}</li>)}</ul>
+            </li>))}
+        </ol>
+        {CHANGELOG.length > 8 && (
+          <details className="set-older"><summary>Earlier releases ({CHANGELOG.length - 8})</summary>
+            <ol className="set-timeline">
+              {CHANGELOG.slice(8).map((c) => (
+                <li key={c.version}><div className="set-ver"><b>v{c.version}</b><span>{c.date}</span></div>
+                  <ul>{c.items.map((x) => <li key={x}>{x}</li>)}</ul></li>))}
+            </ol>
+          </details>)}
       </div>
     </>
   )
